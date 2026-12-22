@@ -45,7 +45,8 @@ h3 { font-size: 23px; line-height: 1.2; letter-spacing: -.015em; }
 p { text-wrap: pretty; } img { display: block; max-width: 100%; height: auto; }
 a { color: inherit; text-underline-offset: .2em; text-decoration-thickness: 1px; } a:hover { text-decoration-thickness: 2px; }
 code { font-family: var(--mono); font-size: .88em; } button { font: inherit; color: inherit; cursor: pointer; }
-:focus-visible { outline: 3px solid var(--lamp); outline-offset: 3px; border-radius: 6px; }
+:focus-visible { outline: 3px solid var(--ring, var(--ink)); outline-offset: 3px; border-radius: 6px; }
+.hero, .agents, .end, .cmd { --ring: var(--lamp); }
 ::selection { background: var(--lamp); color: var(--ink); }
 .quiet { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .in { width: min(1280px, 100% - 2 * clamp(20px, 4vw, 48px)); margin-inline: auto; }
@@ -54,6 +55,7 @@ code { font-family: var(--mono); font-size: .88em; } button { font: inherit; col
 .cmd { display: flex; align-items: center; gap: 12px; background: var(--ink); color: var(--cream); border-radius: 14px; padding: 8px 8px 8px 20px; width: fit-content; max-width: 100%; }
 .cmd code { overflow-x: auto; white-space: nowrap; padding-block: 10px; font-size: 16px; scrollbar-width: none; }
 .cmd button { flex: none; border: 0; background: var(--lamp); color: var(--ink); font-weight: 700; font-size: 16px; min-height: 44px; min-width: 88px; padding-inline: 18px; border-radius: 9px; transition: background .2s; }
+.cmd button:focus-visible { outline-offset: -5px; outline-color: var(--ink); }
 .cmd button:hover { background: #7fe3a3; }
 
 /* The wall */
@@ -113,7 +115,7 @@ code { font-family: var(--mono); font-size: .88em; } button { font: inherit; col
 .new .cols { columns: 2; column-gap: clamp(32px, 6vw, 88px); } .new .cols li { break-inside: avoid; padding-bottom: 30px; } .new .cols h3 { margin-bottom: 4px; }
 .old { margin-top: 40px; border-top: 2px solid var(--ink); } .old details { border-bottom: 1px solid #2a0a1255; }
 .old summary { cursor: pointer; padding: 18px 0; display: flex; gap: 20px; align-items: baseline; font-weight: 700; font-size: 21px; list-style: none; } .old summary::-webkit-details-marker { display: none; } .old summary span { font-weight: 400; font-size: 17px; } .old summary svg { width: 18px; height: 18px; margin-left: auto; align-self: center; transition: rotate .25s; } .old [open] summary svg { rotate: 45deg; }
-.old details ul { padding: 0 0 24px 20px; list-style: disc; max-width: 68ch; } .new :focus-visible { outline-color: var(--ink); } .new .all { margin-top: 28px; font-weight: 700; }
+.old details ul { padding: 0 0 24px 20px; list-style: disc; max-width: 68ch; } .new .all { margin-top: 28px; font-weight: 700; }
 
 /* Close */
 .end { background: var(--night); color: var(--cream); padding-bottom: 44px; }
