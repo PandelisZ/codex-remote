@@ -1,8 +1,8 @@
 {
-  "version": "0.5.2",
-  "url": "https://github.com/PandelisZ/codex-remote/releases/download/v0.5.2/CodexRemote-0.5.2.zip",
-  "sha256": "582e584cdcc116f802097c1b0e8f1e8ded17eb39ba58a854ae059c32052e0fa1",
-  "notes": "Codex Remote 0.5.2 \u2014 the standalone window now uses its native title bar and toolbar, with a cleaner first-run layout. Updated website captures show the new window.",
-  "publishedAt": "2026-09-28T08:51:30Z",
+  "version": "0.6.0",
+  "url": "https://github.com/PandelisZ/codex-remote/releases/download/v0.6.0/CodexRemote-0.6.0.zip",
+  "sha256": "b0a0d312f6c7cc45b74ac8f39b99e0de84c39141f5bbe59724d3e3e94f7bb747",
+  "notes": "Sign in and go, and an app that shows you what is happening.\n\nNew\n- boat.dev: sign in with your browser, no token to paste.\n- A simpler first run: pick a cloud by its logo and follow two short steps.\n- Watch each step while a machine is being built.\n- Agents can manage machines while the app is open, with their own settings page.\n- Add your own cloud: each one is now a small folder with a template and a checker.\n\nImproved\n- A machine with a problem says what is wrong, next to the button that addresses it.\n- Clouds from a hosted provider registry now appear in the app.\n- Return no longer deletes a server; deleting takes a deliberate click.\n\nFull changelog: https://github.com/PandelisZ/codex-remote/blob/main/CHANGELOG.md",
+  "publishedAt": "2026-12-22T12:35:39Z",
   "minimumSystemVersion": "15.0"
 }
