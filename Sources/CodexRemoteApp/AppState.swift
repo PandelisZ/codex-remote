@@ -32,6 +32,10 @@ final class AppState: ObservableObject {
     @Published var updateOutcome: UpdateChecker.Outcome?
     @Published var updateProgress: Updater.Progress?
     @Published var updateError: String?
+    /// The version downloaded, checked and waiting for a restart.
+    @Published var stagedUpdate: String? = Updater.stagedVersion()
+    /// False for a copy built from source or in a folder that cannot be written to.
+    @Published var canSelfUpdate = true
     @Published var isCheckingForUpdate = false
 
     struct Banner: Identifiable, Equatable {
@@ -329,33 +333,80 @@ final class AppState: ObservableObject {
     }
 
     func checkForUpdate(quietly: Bool = false) {
-        guard !isCheckingForUpdate else { return }
+        guard !isCheckingForUpdate, updateProgress == nil else { return }
         isCheckingForUpdate = true
         if !quietly { updateError = nil }
         Task {
+            defer { isCheckingForUpdate = false }
             do {
-                updateOutcome = try await UpdateChecker.check()
-                if case .upToDate = updateOutcome, !quietly {
-                    banner = Banner(kind: .info, message: "Codex Remote \(CodexRemoteVersion.current) is the latest version.")
+                let outcome = try await UpdateChecker.check()
+                updateOutcome = outcome
+                switch outcome {
+                case .upToDate:
+                    if !quietly {
+                        banner = Banner(kind: .info, message: "Codex Remote \(CodexRemoteVersion.current) is the latest version.")
+                    }
+                case .available(let release):
+                    canSelfUpdate = await Task.detached { Updater.canReplace() }.value
+                    if settings.automaticUpdates { await downloadUpdate(release, quietly: quietly) }
+                case .needsNewerMacOS:
+                    break
                 }
             } catch {
                 if !quietly { updateError = error.localizedDescription }
             }
-            isCheckingForUpdate = false
         }
     }
 
+    /// Downloads and checks a release. Nothing is installed until a restart.
+    private func downloadUpdate(_ release: UpdateChecker.Release, quietly: Bool) async {
+        guard canSelfUpdate, stagedUpdate != release.version, updateProgress == nil else { return }
+        updateProgress = .downloading
+        defer { updateProgress = nil }
+        do {
+            try await Updater.stage(release) { progress in
+                Task { @MainActor in
+                    if self.updateProgress != nil { self.updateProgress = progress }
+                }
+            }
+            stagedUpdate = release.version
+            Log.shared.info("update", "Version \(release.version) is downloaded and ready to install.")
+        } catch {
+            Log.shared.warn("update", error.localizedDescription)
+            if !quietly { updateError = error.localizedDescription }
+        }
+    }
+
+    /// Installs and restarts, downloading first if that has not happened yet.
     func installUpdate(_ release: UpdateChecker.Release) {
+        guard !isBusy else { return }
         updateError = nil
         Task {
+            await downloadUpdate(release, quietly: false)
+            // Setting up a machine may have started during the download; quitting would
+            // abandon it. The update is still there for afterwards.
+            guard stagedUpdate == release.version, !isBusy else { return }
             do {
-                try await Updater.install(release) { progress in
-                    Task { @MainActor in self.updateProgress = progress }
-                }
+                updateProgress = .relaunching
+                try Updater.installStaged()
+                // The swap waits for this process to go, so without this nothing happens.
+                quit()
             } catch {
                 updateProgress = nil
+                stagedUpdate = nil
                 updateError = error.localizedDescription
             }
+        }
+    }
+
+    func setAutomaticUpdates(_ enabled: Bool) {
+        updateSettings { $0.automaticUpdates = enabled }
+        if enabled {
+            checkForUpdate(quietly: true)
+        } else if updateProgress == nil {
+            // Otherwise the one already downloaded would still go in at the next launch.
+            Updater.discardStaged()
+            stagedUpdate = nil
         }
     }
 

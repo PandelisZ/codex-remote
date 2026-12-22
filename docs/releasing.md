@@ -99,6 +99,30 @@ Scripts/notarize.sh
 It reports exactly which of the two prerequisites is missing, and submits nothing until both
 are in place.
 
+## How installed copies update
+
+The app reads `latest.json` when it opens and every six hours. It downloads a newer version to
+`~/.codex-remote/updates`, checks it, and puts it in place the next time it opens, or when
+someone chooses **Restart to Update**. It never restarts by itself. Copies installed with
+Homebrew do the same, and the cask says so with `auto_updates true`.
+
+A build is only installed if it matches the feed's checksum, has the version the feed names, and
+is signed with this team's Developer ID (`Updater.signingRequirement`). **If the signing team
+ever changes, ship one release that accepts both teams first.** Otherwise every installed copy
+will refuse all later updates.
+
+Version 0.6.0 and earlier cannot finish an update by themselves: they wait for the app to quit
+and never quit it. Those need `brew upgrade`, or choosing Update and then quitting within ten
+seconds.
+
+To rehearse an update, point a signed copy at your own feed. `file://` addresses work, both for
+the feed and for the `url` inside it:
+
+```bash
+CODEX_REMOTE_UPDATE_FEED=file:///path/to/feed.json \
+  "/path/to/CodexRemote.app/Contents/MacOS/Codex Remote"
+```
+
 ## Checking a release afterwards
 
 ```bash

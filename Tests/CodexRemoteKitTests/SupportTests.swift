@@ -333,12 +333,6 @@ final class UpdateCheckerTests: XCTestCase {
         XCTAssertFalse(UpdateChecker.isNewer("0.2", than: "0.2.0"))
         XCTAssertTrue(UpdateChecker.isNewer("0.10.0", than: "0.9.0"), "10 beats 9, not '1' vs '9'")
     }
-
-    /// The brew command has to be the real one or the advice is worse than none.
-    func testTheHomebrewAdviceNamesTheActualTap() {
-        XCTAssertEqual(UpdateChecker.homebrewUpgradeCommand,
-                       "brew upgrade --cask pandelisz/tap/codex-remote")
-    }
 }
 
 final class UpdaterHashTests: XCTestCase {
@@ -367,6 +361,100 @@ final class UpdaterHashTests: XCTestCase {
         let whole = SHA256.hash(data: try Data(contentsOf: file))
             .map { String(format: "%02x", $0) }.joined()
         XCTAssertEqual(streamed, whole)
+    }
+}
+
+/// The swap runs after the app has quit, where nobody is left to report a failure. So it is
+/// run for real here, on a stand-in bundle and a stand-in for `open`.
+final class UpdaterSwapTests: XCTestCase {
+    private var folder: URL!
+    private var app: URL { folder.appendingPathComponent("Test App.app") }
+    private var new: URL { folder.appendingPathComponent("staged/CodexRemote.app") }
+    private var opened: URL { folder.appendingPathComponent("opened") }
+
+    override func setUpWithError() throws {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("codex-remote-swap-\(UUID().uuidString)")
+        try bundle(app, version: "1.0.0")
+        try bundle(new, version: "1.1.0")
+    }
+
+    override func tearDownWithError() throws { try FileManager.default.removeItem(at: folder) }
+
+    private func bundle(_ url: URL, version: String) throws {
+        let contents = url.appendingPathComponent("Contents")
+        try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+        try PropertyListSerialization.data(fromPropertyList: ["CFBundleShortVersionString": version], format: .xml, options: 0)
+            .write(to: contents.appendingPathComponent("Info.plist"))
+    }
+
+    /// Records that it ran, and which version was in place when it did.
+    private func opener(failingFor version: String = "none") throws -> String {
+        let script = folder.appendingPathComponent("open.sh")
+        try """
+        #!/bin/bash
+        version=$(/usr/bin/plutil -extract CFBundleShortVersionString raw "\(app.path)/Contents/Info.plist")
+        echo "$version" >> "\(opened.path)"
+        [ "$version" != "\(version)" ]
+        """.write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+        return script.path
+    }
+
+    private func running(seconds: String) throws -> Process {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        process.arguments = [seconds]
+        try process.run()
+        return process
+    }
+
+    private func wait(_ what: String, until done: () -> Bool) {
+        let deadline = Date().addingTimeInterval(10)
+        while !done() {
+            guard Date() < deadline else { return XCTFail("timed out: \(what)") }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+    }
+
+    private var openedVersions: [String] {
+        ((try? String(contentsOf: opened, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+    }
+    private var backup: String { app.path + ".previous" }
+
+    func testItWaitsForTheAppToQuitThenReplacesAndReopensIt() throws {
+        let old = try running(seconds: "60")
+        try Updater.swap(new, into: app, waitingFor: old.processIdentifier, opener: opener())
+        Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertEqual(Updater.version(of: app), "1.0.0", "a running app must not be touched")
+
+        old.terminate(); old.waitUntilExit()
+        wait("swap") { openedVersions == ["1.1.0"] && !FileManager.default.fileExists(atPath: backup) }
+        XCTAssertEqual(Updater.version(of: app), "1.1.0")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: new.path))
+    }
+
+    func testAVersionThatWillNotOpenIsRolledBack() throws {
+        let old = try running(seconds: "0"); old.waitUntilExit()
+        try Updater.swap(new, into: app, waitingFor: old.processIdentifier, opener: opener(failingFor: "1.1.0"))
+        wait("rollback") { openedVersions == ["1.1.0", "1.0.0"] }
+        XCTAssertEqual(Updater.version(of: app), "1.0.0")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: backup))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: new.path), "it would be tried again at every launch")
+    }
+
+    /// The signature is the trust anchor, so the two ways it could be fooled are checked:
+    /// no signature at all, and a perfectly valid one belonging to somebody else.
+    func testOnlyThisProjectsSignatureIsAccepted() {
+        XCTAssertThrowsError(try Updater.verifySignature(of: new))
+        let someoneElses = URL(fileURLWithPath: "/System/Applications/Calculator.app")
+        XCTAssertNoThrow(try Updater.verifySignature(of: someoneElses, requirement: "anchor apple"))
+        XCTAssertThrowsError(try Updater.verifySignature(of: someoneElses))
+        XCTAssertFalse(Updater.canReplace(app), "a copy built from source is not replaced by a release")
+    }
+
+    /// Settings saved before this existed have to come back with updates on.
+    func testAutomaticUpdatesAreOnForExistingSettings() throws {
+        XCTAssertTrue(try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8)).automaticUpdates)
     }
 }
 

@@ -13,6 +13,11 @@ struct CodexRemoteApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var state = AppState()
 
+    init() {
+        // First, before any tunnel opens: an update downloaded last time goes in now.
+        if !ScreenshotFixtures.enabled, Updater.installStagedAtLaunch() { exit(0) }
+    }
+
     var body: some Scene {
         MenuBarExtra {
             MenuBarView()
@@ -188,6 +193,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
                 AppState.shared?.checkForUpdate(quietly: true)
             }
+            // This app stays open for weeks, so checking only at launch would hardly ever check.
+            let timer = Timer(timeInterval: 6 * 60 * 60, repeats: true) { _ in
+                MainActor.assumeIsolated { AppState.shared?.checkForUpdate(quietly: true) }
+            }
+            timer.tolerance = 30 * 60
+            RunLoop.main.add(timer, forMode: .common)
         }
         if showInDock, ScreenshotFixtures.mode != "new-machine",
            ScreenshotFixtures.mode != "settings" {

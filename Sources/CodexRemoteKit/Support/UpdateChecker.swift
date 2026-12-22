@@ -13,9 +13,14 @@ import Foundation
 /// Why not the GitHub API directly: it rate-limits unauthenticated callers to 60 requests
 /// an hour per IP, which an app that checks on launch will hit on a shared network. The
 /// feed is static, cached by the CDN, and carries the one thing the API does not — the
-/// SHA-256 of the asset, which is what makes an unsigned download verifiable at all.
+/// SHA-256 of the asset, so a damaged download is caught before it is unpacked.
 public enum UpdateChecker {
-    public static let feedURL = URL(string: "https://codexremote.io/latest.json")!
+    /// CODEX_REMOTE_UPDATE_FEED points a copy at another feed, to rehearse an update before a
+    /// release. It cannot install anything a real feed could not: see `Updater.signingRequirement`.
+    public static var feedURL: URL {
+        ProcessInfo.processInfo.environment["CODEX_REMOTE_UPDATE_FEED"].flatMap(URL.init(string:))
+            ?? URL(string: "https://codexremote.io/latest.json")!
+    }
 
     public struct Release: Sendable, Equatable, Codable {
         public let version: String
@@ -39,9 +44,8 @@ public enum UpdateChecker {
     public enum Outcome: Sendable, Equatable {
         case upToDate
         case available(Release)
-        /// Homebrew owns this copy; updating it from inside the app would leave brew's
-        /// records pointing at a version that is no longer there.
-        case managedByHomebrew(Release)
+        /// Out, but not for this Mac's macOS.
+        case needsNewerMacOS(Release)
     }
 
     public enum Failure: LocalizedError {
@@ -86,12 +90,16 @@ public enum UpdateChecker {
         }
 
         guard isNewer(release.version, than: current) else { return .upToDate }
-        // An unsigned download is only as trustworthy as its hash, so a feed without one is
-        // treated as no update rather than something to install on faith.
+        if let minimum = release.minimumSystemVersion {
+            let os = ProcessInfo.processInfo.operatingSystemVersion
+            if isNewer(minimum, than: "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)") {
+                return .needsNewerMacOS(release)
+            }
+        }
         guard release.sha256.count == 64, release.sha256.allSatisfy(\.isHexDigit) else {
             throw Failure.malformed("release \(release.version) has no usable sha256")
         }
-        return isManagedByHomebrew ? .managedByHomebrew(release) : .available(release)
+        return .available(release)
     }
 
     // MARK: - Versions
@@ -110,30 +118,5 @@ public enum UpdateChecker {
             if a != b { return a > b }
         }
         return false
-    }
-
-    // MARK: - Who owns this copy
-
-    /// True when Homebrew installed this app.
-    ///
-    /// Self-updating it would replace the bundle under brew's feet: `brew list` would still
-    /// claim the old version, `brew upgrade` would overwrite whatever the app installed, and
-    /// `brew uninstall` would fail to find what it expected. Whoever installed it should be
-    /// the one to update it.
-    public static var isManagedByHomebrew: Bool {
-        let bundle = Bundle.main.bundleURL.standardizedFileURL.path
-        for prefix in ["/opt/homebrew/Caskroom/codex-remote", "/usr/local/Caskroom/codex-remote"]
-        where FileManager.default.fileExists(atPath: prefix) {
-            // The cask stages the bundle in the Caskroom and moves it to /Applications, so
-            // the receipt existing alongside an /Applications copy is the signal.
-            if bundle.hasPrefix("/Applications/CodexRemote.app") || bundle.hasPrefix(prefix) {
-                return true
-            }
-        }
-        return false
-    }
-
-    public static var homebrewUpgradeCommand: String {
-        "brew upgrade --cask pandelisz/tap/codex-remote"
     }
 }

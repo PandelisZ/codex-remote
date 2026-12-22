@@ -3,6 +3,25 @@
 What changed in each release of Codex Remote, newest first. Downloads are on the
 [releases page](https://github.com/PandelisZ/codex-remote/releases).
 
+## 0.6.1 (22 December 2026)
+
+**The app keeps itself up to date.**
+
+### New
+- **Automatic updates.** New versions download in the background and go in the next time the app
+  opens, or when you choose Restart to Update. The app never restarts by itself. You can turn this
+  off in Settings, under General.
+- Copies installed with Homebrew update themselves too.
+
+### Fixed
+- **The Update button works.** It downloaded the new version, then never restarted, so nothing was
+  installed. If you have 0.6.0 or earlier, update once by hand: run
+  `brew upgrade --cask pandelisz/tap/codex-remote`, or download the new version.
+
+### Security
+- An update is only installed if it is signed by Codex Remote's developer. Before, only its checksum
+  was checked.
+
 ## 0.6.0 (22 December 2026)
 
 **Sign in and go, and an app that shows you what is happening.**

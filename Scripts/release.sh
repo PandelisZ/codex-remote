@@ -113,6 +113,10 @@ git clone -q git@github.com:PandelisZ/homebrew-tap.git "$TAP"
 # A notarised build carries its own ticket, so the cask no longer has to strip the
 # quarantine flag behind the user's back. No-op once it has already been removed.
 python3 "$ROOT/Scripts/cask-notarised.py" "$TAP/Casks/codex-remote.rb"
+# The app replaces itself, however it was installed. This tells brew to expect that, so
+# `brew upgrade` does not fight it over the version.
+grep -q '^  auto_updates true' "$TAP/Casks/codex-remote.rb" || \
+  /usr/bin/sed -i '' -E 's/^(  depends_on macos: .*)$/  auto_updates true\n\1/' "$TAP/Casks/codex-remote.rb"
 git -C "$TAP" commit -qam "codex-remote $VERSION"
 git -C "$TAP" push -q origin main
 rm -rf "$TAP"

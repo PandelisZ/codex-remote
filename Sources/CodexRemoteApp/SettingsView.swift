@@ -436,40 +436,29 @@ struct GeneralSettings: View {
                     Text(CodexRemoteVersion.current).monospacedDigit()
                 }
 
-                switch state.updateOutcome {
-                case .available(let release):
-                    LabeledContent("Available") {
-                        Text("\(release.version)").monospacedDigit()
-                    }
-                    if let progress = state.updateProgress {
-                        HStack(spacing: Theme.Space.snug) {
-                            ProgressView().controlSize(.small)
-                            Text(label(for: progress)).foregroundStyle(.secondary)
-                        }
-                    } else {
-                        HStack {
-                            Button("Update and Restart") { state.installUpdate(release) }
-                                .buttonStyle(.borderedProminent)
-                            Spacer()
-                        }
-                    }
+                Toggle("Install updates automatically", isOn: Binding(
+                    get: { state.settings.automaticUpdates },
+                    set: { state.setAutomaticUpdates($0) }
+                ))
 
-                case .managedByHomebrew(let release):
-                    // Replacing the bundle here would leave brew's records pointing at a
-                    // version that is no longer installed.
-                    LabeledContent("Available") {
-                        Text("\(release.version) — installed by Homebrew").monospacedDigit()
+                if case .available(let release) = state.updateOutcome {
+                    LabeledContent(state.stagedUpdate == release.version ? "Ready to install" : "Available") {
+                        Text(release.version).monospacedDigit()
                     }
-                    HStack {
-                        Button("Copy Upgrade Command") {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(UpdateChecker.homebrewUpgradeCommand, forType: .string)
-                            state.banner = AppState.Banner(kind: .info, message: "Copied. Run it in a terminal.")
+                    HStack(spacing: Theme.Space.snug) {
+                        if let progress = state.updateProgress {
+                            ProgressView().controlSize(.small)
+                            Text(progress.label).foregroundStyle(.secondary)
+                        } else {
+                            UpdateButton(release: release).buttonStyle(.borderedProminent)
                         }
                         Spacer()
                     }
-
-                default:
+                } else {
+                    if case .needsNewerMacOS(let release) = state.updateOutcome {
+                        Text("Version \(release.version) needs macOS \(release.minimumSystemVersion ?? "") or later.")
+                            .foregroundStyle(.secondary)
+                    }
                     HStack {
                         Button("Check for Updates") { state.checkForUpdate() }
                             .disabled(state.isCheckingForUpdate)
@@ -486,7 +475,7 @@ struct GeneralSettings: View {
             } header: {
                 Text("Updates")
             } footer: {
-                SectionNote("Checked against codexremote.io/latest.json. A download is only installed if it matches the SHA-256 published there.")
+                SectionNote("New versions download in the background and go in the next time the app opens. It never restarts by itself. Only builds signed by Codex Remote's developer are installed.")
             }
 
             Section("Codex desktop app") {
@@ -710,15 +699,6 @@ struct AdvancedSettings: View {
 /// A registry supplies OpenTofu HCL that runs against the credentials you gave it, so
 /// switching to a new one is a deliberate act: the URL is checked and summarised before it
 /// is saved, and nothing changes until you accept what came back.
-private func label(for progress: Updater.Progress) -> String {
-    switch progress {
-    case .downloading: return "Downloading…"
-    case .verifying: return "Checking the download…"
-    case .installing: return "Installing…"
-    case .relaunching: return "Restarting…"
-    }
-}
-
 struct RegistrySection: View {
     @EnvironmentObject private var state: AppState
 

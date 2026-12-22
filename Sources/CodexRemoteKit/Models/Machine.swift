@@ -442,6 +442,8 @@ public struct AppSettings: Codable, Sendable {
             ?? defaults.mcpAllowWrites
         mcpAllowDestroy = try container.decodeIfPresent(Bool.self, forKey: .mcpAllowDestroy)
             ?? defaults.mcpAllowDestroy
+        automaticUpdates = try container.decodeIfPresent(Bool.self, forKey: .automaticUpdates)
+            ?? defaults.automaticUpdates
     }
 
     public var basePort: Int
@@ -462,6 +464,9 @@ public struct AppSettings: Codable, Sendable {
     /// Let an agent destroy a machine. Deliberately separate from `mcpAllowWrites` —
     /// creating the wrong machine costs pence, deleting the right one loses work.
     public var mcpAllowDestroy: Bool
+    /// Download new versions in the background and put them in place the next time the app
+    /// opens. On by default; it never restarts the app by itself.
+    public var automaticUpdates: Bool
     /// Add every ready machine to the Codex desktop app's Remotes list.
     public var registerWithCodexApp: Bool
     /// Quit and relaunch the Codex app automatically when its remote list changes.
@@ -476,7 +481,8 @@ public struct AppSettings: Codable, Sendable {
                 registerWithCodexApp: Bool = true,
                 autoRestartCodexApp: Bool = false,
                 providerRegistryURL: String = RemoteProviderRegistry.officialURL.absoluteString,
-                mcpAllowWrites: Bool = false, mcpAllowDestroy: Bool = false) {
+                mcpAllowWrites: Bool = false, mcpAllowDestroy: Bool = false,
+                automaticUpdates: Bool = true) {
         self.basePort = basePort
         self.launchAtLogin = launchAtLogin
         self.codexVersionPin = codexVersionPin
@@ -488,5 +494,6 @@ public struct AppSettings: Codable, Sendable {
         self.providerRegistryURL = providerRegistryURL
         self.mcpAllowWrites = mcpAllowWrites
         self.mcpAllowDestroy = mcpAllowDestroy
+        self.automaticUpdates = automaticUpdates
     }
 }

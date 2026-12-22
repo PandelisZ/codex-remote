@@ -390,16 +390,11 @@ struct UpdateNotice: View {
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: Theme.Space.hairline) {
-                Text("Version \(release.version) is available")
+                Text(isReady ? "Version \(release.version) is ready" : "Version \(release.version) is available")
                     .font(.caption.weight(.medium))
-                if let progress = state.updateProgress {
-                    Text(progressLabel(progress))
-                        .font(.caption2).foregroundStyle(.secondary)
-                } else if let notes = release.notes, !notes.isEmpty {
-                    Text(notes)
-                        .font(.caption2).foregroundStyle(.secondary)
-                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                }
+                Text(detail)
+                    .font(.caption2).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Spacer(minLength: Theme.Space.tight)
@@ -407,8 +402,7 @@ struct UpdateNotice: View {
             if state.updateProgress != nil {
                 ProgressView().controlSize(.small)
             } else {
-                Button("Update") { state.installUpdate(release) }
-                    .controlSize(.small)
+                UpdateButton(release: release).controlSize(.small)
             }
         }
         .padding(.horizontal, Theme.Space.roomy)
@@ -416,12 +410,32 @@ struct UpdateNotice: View {
         .background(Color.accentColor.opacity(0.08))
     }
 
-    private func progressLabel(_ progress: Updater.Progress) -> String {
-        switch progress {
-        case .downloading: return "Downloading…"
-        case .verifying: return "Checking the download…"
-        case .installing: return "Installing…"
-        case .relaunching: return "Restarting…"
+    private var isReady: Bool { state.stagedUpdate == release.version }
+
+    private var detail: String {
+        if let progress = state.updateProgress { return progress.label }
+        if let problem = state.updateError { return problem }
+        if !state.canSelfUpdate { return "This copy cannot replace itself." }
+        if state.isBusy { return "You can restart once the machine is set up." }
+        return isReady ? "Installs the next time the app opens, or restart now."
+                       : "Downloads, then restarts the app."
+    }
+}
+
+/// The one button for an update, in the panel and in Settings.
+struct UpdateButton: View {
+    @EnvironmentObject private var state: AppState
+    let release: UpdateChecker.Release
+
+    var body: some View {
+        if state.canSelfUpdate {
+            Button(state.stagedUpdate == release.version ? "Restart to Update" : "Update and Restart") {
+                state.installUpdate(release)
+            }
+            .disabled(state.isBusy)
+            .help("Machines keep running. They reconnect when the app is back.")
+        } else {
+            Button("Download") { NSWorkspace.shared.open(Updater.downloadPage) }
         }
     }
 }
