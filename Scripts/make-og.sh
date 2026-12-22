@@ -5,7 +5,7 @@
 #   Scripts/make-og.sh
 #
 # Rendered through headless Chrome rather than drawn, so the card uses the same Google Fonts
-# as the site itself: Archivo, Source Serif 4 and JetBrains Mono are not installed locally,
+# as the site itself: Host Grotesk is not installed locally,
 # and reproducing that typography by hand would drift from the page it advertises. Which
 # also means this needs the network, so it is a script you run when the card changes, not
 # part of the build.

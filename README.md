@@ -11,7 +11,7 @@ macOS 15+, Apple silicon or Intel. It lives in the menu bar, not the Dock.
 
 [codexremote.io](https://codexremote.io) · not affiliated with OpenAI or Anthropic.
 
-![Codex Remote showing build-eu paused on Hetzner and project-west running two sessions on AWS, with power controls and a New machine button.](site/img/01-panel.png)
+![Codex Remote with three sample machines: build-eu paused on Hetzner, project-west running two sessions on AWS, and night-build idle on boat.](site/img/01-panel.png)
 
 Give it a cloud provider token. It creates a server with **OpenTofu**, installs **Codex**,
 **Claude Code**, or both on it, and wires each one up the way it expects to be reached.
@@ -41,37 +41,40 @@ claude mcp add codex-remote -- codex-remote mcp serve
 ```
 
 The agent usually knows what it needs better than you do while you are filling in a form.
-Connected, it can read your machines; with **Agent access** enabled in Settings it can
+Connected, it can read your machines; with **Agent Access** enabled in Settings it can
 create them, run commands on them and sync projects to them. Destroying has its own switch,
 because creating the wrong machine costs pence and deleting the right one loses work.
 [docs/mcp.md](docs/mcp.md)
 
 ## Add a cloud without waiting for a release
 
-The provider catalogue is a JSON file fetched at runtime from
-[codexremote.io/registry.json](https://codexremote.io/registry.json) — a cloud is some
-OpenTofu HCL, the environment its credentials map onto, and the lists that fill the form.
-Point Codex Remote at your own registry for your own providers, including a homelab.
-[docs/registry.md](docs/registry.md)
+Each cloud is a small folder in [`providers/`](providers/), and the finished list is published at
+[codexremote.io/registry.json](https://codexremote.io/registry.json), so a new cloud can reach
+everyone without an app update. **[Add yours](CONTRIBUTING.md#add-a-cloud)**, or
+[host your own list](docs/registry.md) for a homelab.
 
 OpenTofu ships inside the app — there is nothing to install — and it is why the provider
 list is a list of data files rather than a list of hand-written API clients.
 
 ## App screenshots
 
-**First run:** connect a provider or copy a setup prompt for your agent.
+**First run:** pick a cloud by its logo, or copy a prompt and let your agent guide you.
 
-<img src="site/img/05-empty-state.png" alt="First-run window with Connect provider and Copy setup prompt buttons" width="384">
+<img src="site/img/05-empty-state.png" alt="First-run window asking where your machine should run, with a button for each cloud and its logo" width="384">
 
 **New machine:** choose a provider, region, size, image, and agents before creating a server.
 
 <img src="site/img/03-new-machine.png" alt="New machine window showing Hetzner server options and enabled Codex and Claude Code switches" width="500">
 
-**Providers:** manage cloud accounts and the provider registry in Settings.
+**While it is being built:** every step is shown, and closing the window does not stop it.
 
-<img src="site/img/04-settings.png" alt="Providers settings with sample Hetzner and AWS accounts and a registry URL" width="580">
+<img src="site/img/06-setup.png" alt="New machine window setting up a sample machine, with the server created and the agents being installed" width="500">
 
-[See all five app screenshots on the website.](https://codexremote.io/#s3b)
+**Providers:** manage cloud accounts in Settings.
+
+<img src="site/img/04-settings.png" alt="Providers settings with sample cloud accounts" width="580">
+
+[See more on the website.](https://codexremote.io)
 
 ## What happens when you add a machine
 
@@ -101,18 +104,30 @@ The whole pipeline above step 1 is provider-agnostic: it only needs an IP and an
 | Linode | Personal access token | not yet |
 | Vultr | API key (allow your IP in Vultr's API settings) | not yet |
 | Scaleway | Access key, secret key, project id | not yet |
+| [boat](https://boat.dev) | Sign in with your browser; no token to paste | yes |
 | Existing machine (SSH) | Host, user, key | never — Codex Remote didn't create it |
 
-New machines default to the **newest Ubuntu** each provider offers (26.04 today), and the
+New machines default to the **newest Ubuntu** each provider offers (26.04 today; 24.04 on boat), and the
 name you give a machine becomes its hostname and the name it shows under in both Codex and
 Claude.
 
-OpenTofu handles the lifecycle everywhere. Pause and resume need the cloud's own API,
+OpenTofu handles the lifecycle on every cloud except boat, which has no OpenTofu provider and
+is driven through its own API. Pause and resume need the cloud's own API,
 because OpenTofu describes what should *exist*, not whether it is switched on — so it works
 on the clouds where Codex Remote also has a native client, and says so plainly on the others.
 
-Adding a cloud is a `TofuModule` — a provider address, some HCL and a credential list — plus
-one line in `ProviderRegistry`. See [docs/adding-a-provider.md](docs/adding-a-provider.md).
+Adding a cloud takes one folder and, for most clouds, no Swift.
+[CONTRIBUTING.md](CONTRIBUTING.md#add-a-cloud) has the steps.
+
+### boat
+
+Settings → Providers → Add account → boat, or `codex-remote account add --provider boat`. Your
+browser opens, you approve, and the login is kept in your keychain and renewed by itself.
+
+- boat only holds long-running machines on a paid plan; its free trial stops them after two hours.
+- A paused machine costs nothing, but boat only promises to keep its disk for 14 days.
+- boat picks the location (Europe), and idle shutdown is not available there.
+- Your boat environment's secrets are not put on the machine.
 
 ## Design
 
@@ -194,7 +209,7 @@ launcher pulls its token from the keychain at run time.
 ## Tests
 
 ```bash
-swift test                      # 65 unit tests, no network
+swift test                      # the unit tests, no network
 codex-remote tofu validate         # every module's HCL against its provider's real schema
 ./Scripts/integration-test.sh   # full pipeline against a throwaway Docker container
 ```

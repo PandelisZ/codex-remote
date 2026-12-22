@@ -47,7 +47,8 @@ enum ScreenshotFixtures {
                            stage: stage, health: health, powerIntent: up ? .up : .down, localPort: 14560,
                            sshHostAlias: "codex-remote-\(name)", privateKeyPath: "/sample/key",
                            agentStatuses: [AgentStatus(kind: .codex, isRunning: true), claude],
-                           metrics: SystemMetrics(cpuPercent: 64, memoryUsedBytes: 13_958_643_712,
+                           metrics: SystemMetrics(cpuPercent: sessions == 0 ? 2 : 64,
+                                                  memoryUsedBytes: sessions == 0 ? 1_503_238_553 : 13_958_643_712,
                                                   memoryTotalBytes: 17_179_869_184),
                            activeSessions: sessions, lastError: error, codexVersion: "codex-cli 0.179.0")
         }

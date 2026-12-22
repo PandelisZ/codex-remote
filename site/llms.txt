@@ -8,7 +8,7 @@ Machines are real servers on the user's own cloud account, billed to them from t
 
 ## For agents
 
-Codex Remote ships an MCP server, so an agent can create and manage machines directly. Start it with `codex-remote mcp-server` (stdio, JSON-RPC 2.0). The user adds it to their agent's MCP config once; after that the tools below are available.
+Codex Remote ships an MCP server, so an agent can create and manage machines directly. Start it with `codex-remote mcp serve` (stdio, JSON-RPC 2.0). The user adds it to their agent's MCP config once; after that the tools below are available.
 
 Read these before acting:
 
@@ -64,4 +64,4 @@ macOS 15 or later, Apple silicon or Intel. Signed with a Developer ID certificat
 
 ## Clouds
 
-Hetzner, Amazon EC2, DigitalOcean, Linode, Vultr and Scaleway, plus an existing Linux host over SSH. Every one is described as data — a provider address, some HCL, and a list of credential fields — so a cloud can be added through the registry without shipping a new build.
+Hetzner, Amazon EC2, DigitalOcean, Linode, Vultr and Scaleway, plus an existing Linux host over SSH. boat is supported too, through its own API and a browser sign-in. The others are folders of data in the repository (a JSON file and some OpenTofu HCL), so a cloud can be added without an app update. See https://github.com/PandelisZ/codex-remote/blob/main/CONTRIBUTING.md.
