@@ -7,7 +7,7 @@ brew install --cask pandelisz/tap/codex-remote
 ```
 
 Or [download the latest release](https://github.com/PandelisZ/codex-remote/releases/latest).
-macOS 15+, Apple silicon or Intel. It lives in the menu bar, not the Dock.
+macOS 15+ on Apple silicon. It lives in the menu bar, not the Dock.
 
 [codexremote.io](https://codexremote.io) · not affiliated with OpenAI or Anthropic.
 

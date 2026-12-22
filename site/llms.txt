@@ -56,7 +56,7 @@ The user says "put Claude on a box in London". A reasonable sequence is `list_pr
 brew install --cask pandelisz/tap/codex-remote
 ```
 
-macOS 15 or later, Apple silicon or Intel. Signed with a Developer ID certificate and notarised, so a download opens normally. It lives in the menu bar and has no Dock icon.
+macOS 15 or later on Apple silicon. Signed with a Developer ID certificate and notarised, so a download opens normally. It lives in the menu bar and has no Dock icon.
 
 - [Latest release](https://github.com/PandelisZ/codex-remote/releases/latest)
 - [Update feed](https://codexremote.io/latest.json): version, url, sha256 — what installed copies poll
