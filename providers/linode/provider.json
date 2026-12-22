@@ -1,0 +1,41 @@
+{
+  "$schema": "../schema.json",
+  "id": "linode",
+  "type": "opentofu",
+  "displayName": "Linode",
+  "blurb": "Akamai Linode instances in 25+ regions. Needs a personal access token with Linodes read/write.",
+  "tokenHelpURL": "https://cloud.linode.com/profile/tokens",
+  "logoColor": "#00A95C",
+  "provider": {
+    "source": "linode/linode",
+    "version": "~> 2.13"
+  },
+  "credentials": [
+    {
+      "key": "token",
+      "label": "Personal access token",
+      "help": "Linode Cloud Manager → API Tokens → Create a Personal Access Token, with Linodes read/write.",
+      "environmentVariable": "LINODE_TOKEN"
+    }
+  ],
+  "variables": {
+    "root_password": "Rm-{{random}}"
+  },
+  "fallback": {
+    "regions": [
+      { "id": "eu-central", "label": "Frankfurt", "country": "DE" },
+      { "id": "us-east", "label": "Newark, NJ", "country": "US" },
+      { "id": "ap-south", "label": "Singapore", "country": "SG" }
+    ],
+    "sizes": [
+      { "id": "g6-standard-2", "label": "Linode 4GB", "vcpus": 2, "memoryGB": 4, "diskGB": 80, "monthlyPrice": 24 },
+      { "id": "g6-standard-4", "label": "Linode 8GB", "vcpus": 4, "memoryGB": 8, "diskGB": 160, "monthlyPrice": 48 }
+    ],
+    "images": [
+      { "id": "linode/ubuntu26.04", "label": "Ubuntu 26.04" }
+    ],
+    "defaultRegion": "eu-central",
+    "defaultSize": "g6-standard-2",
+    "defaultImage": "linode/ubuntu26.04"
+  }
+}

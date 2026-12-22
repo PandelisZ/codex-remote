@@ -93,11 +93,11 @@ struct CodexPairingView: View {
                 .foregroundStyle(.red)
             }
 
-            Spacer(minLength: 0)
             footer
         }
         .padding(Theme.Space.gutter + Theme.Space.tight)
-        .frame(width: 460, height: 340)
+        .frame(width: 460)
+        .fixedSize(horizontal: false, vertical: true)
         .task { await begin() }
         .task { await watchForPairing() }
         .onReceive(clock) { now = $0 }
@@ -166,9 +166,10 @@ struct CodexPairingView: View {
                     copy(code.manualCode)
                     NSWorkspace.shared.open(CodexRemoteControl.connectionsDeepLink)
                 } label: {
-                    Label("Copy code and open Codex", systemImage: "arrow.up.forward.app")
+                    Label("Copy Code and Open Codex", systemImage: "arrow.up.forward.app")
                 }
                 .controlSize(.large)
+                .buttonStyle(.borderedProminent)
                 .disabled(phase == .refreshing || code.hasExpired)
                 .help("Copies the code and opens the Codex app at Connections")
             }
@@ -221,7 +222,7 @@ struct CodexPairingView: View {
         HStack {
             if phase == .paired {
                 Spacer()
-                Button("Close now") { finish() }
+                Button("Close Now") { finish() }
                     .keyboardShortcut(.defaultAction)
             } else {
             if phase != .starting {
@@ -231,10 +232,10 @@ struct CodexPairingView: View {
                     if phase == .refreshing {
                         HStack(spacing: Theme.Space.tight) {
                             ProgressView().controlSize(.small)
-                            Text("New code")
+                            Text("New Code")
                         }
                     } else {
-                        Label("New code", systemImage: "arrow.clockwise")
+                        Label("New Code", systemImage: "arrow.clockwise")
                     }
                 }
                 .disabled(phase == .refreshing)
@@ -242,7 +243,7 @@ struct CodexPairingView: View {
             }
             Spacer()
             Button("Done") { finish() }
-                .keyboardShortcut(.defaultAction)
+                .keyboardShortcut(.cancelAction)
             }
         }
     }

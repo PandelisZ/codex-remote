@@ -1,0 +1,9 @@
+{
+  "$schema": "../schema.json",
+  "id": "boat",
+  "type": "custom",
+  "displayName": "boat",
+  "blurb": "Cloud sandboxes in Europe: full Ubuntu VMs, billed per second. Sign in with your boat account; there is no token to paste.",
+  "tokenHelpURL": "https://docs.boat.dev/oauth-apps",
+  "logoColor": "#263FA9"
+}

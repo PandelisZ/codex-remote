@@ -43,6 +43,10 @@ public actor MCPServer {
             self.allowDestroy = allowDestroy && allowWrites
         }
 
+        public init(_ settings: AppSettings) {
+            self.init(allowWrites: settings.mcpAllowWrites, allowDestroy: settings.mcpAllowDestroy)
+        }
+
         public func permits(_ level: Tool.Level) -> Bool {
             switch level {
             case .read: return true
@@ -56,9 +60,9 @@ public actor MCPServer {
             case .read:
                 return ""
             case .write:
-                return "This tool changes machines, which is off by default. Turn on “Let agents manage machines” in Codex Remote → Settings → General."
+                return "This tool changes machines, which is off by default. Turn on “Create and change machines” in Codex Remote → Settings → Agent Access."
             case .destroy:
-                return "This tool destroys a machine. Turn on “Let agents destroy machines” in Codex Remote → Settings → General, which is deliberately separate from the setting that allows changes."
+                return "This tool destroys a machine. Turn on “Delete machines” in Codex Remote → Settings → Agent Access, which is deliberately separate from the setting that allows changes."
             }
         }
     }

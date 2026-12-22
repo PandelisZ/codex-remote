@@ -1,81 +1,99 @@
-# Codex Remote
+# Product
 
-## Tagline
+<!-- impeccable:product-schema 1 -->
 
-As simple as it gets to put Claude or Codex on a remote machine.
+## Platform
 
-## What it is
+web
 
-A macOS menu bar app that provisions a cloud server and wires it up as a remote coding
-agent — Codex, Claude Code, or both — then hands it to the tools the user already works in.
+The site at codexremote.io is the designed web surface: static HTML in `site/`, no build
+step, deployed by GitHub Actions when it lands on `main`. The app is a native macOS 15+
+menu bar app in Swift and SwiftUI and follows Apple's Human Interface Guidelines; its rules
+are in `docs/design.md`.
 
-## The mechanism, in one sentence
-
-It turns "I need a machine for this agent" into one button by treating a cloud as data
-(OpenTofu HCL plus the environment its credentials map onto), so the whole catalogue of
-providers is a JSON file fetched at runtime rather than code shipped in a release.
-
-## The problem
-
-Renting a server takes a minute. Making a coding agent *live* on one is a pile of chores
-that are individually trivial, collectively tedious, and repeated for every machine:
-
-- A host block in `~/.ssh/config` — and it cannot be behind an `Include`, because the Codex
-  app parses that file with a library that never expands them. A host behind one is
-  invisible and there is no error saying so.
-- Installing the CLI, authenticating, and getting past a first-run wizard that blocks
-  forever under a service manager because nobody is there to pick a theme.
-- Claude Code needs its *own* login. A copied credential authenticates but its refresh
-  token is single-use, so the two installs invalidate each other.
-- Keeping it alive across a reboot, which means systemd units rather than a terminal.
-- Your MCP servers stay on your Mac.
-- Your project stays on your Mac. A clone leaves the gitignored `.env` behind, so the
-  project arrives looking complete and does not run.
-
-## Who it is for
+## Users
 
 Developers who already use Codex or Claude Code daily and have hit the limits of their
 laptop: long builds, memory, "I want this to keep running while the lid is shut", or work
 that should not happen on the machine they take to a café.
 
-They bring their own cloud account and pay the provider directly. There is no service in
-the middle and no account to create.
+They are at a desk, mid-task, and have just realised this job wants a bigger machine. They
+are not shopping for infrastructure; they want to keep working. They bring their own cloud
+account and pay the provider directly.
 
-## The real scene
+## Product Purpose
 
-Someone at a desk with Codex or Claude Code already open, mid-task, who has just realised
-this job wants a bigger machine. They are not shopping for infrastructure; they want to
-keep working. The menu bar is the right surface because it is one click away from whatever
-they were doing, and it stays out of the Dock.
+Codex Remote is a macOS menu bar app that provisions a cloud server and wires it up as a
+remote coding agent (Codex, Claude Code, or both), then hands it to the tools the user
+already works in. Tagline: **As simple as it gets to put Claude or Codex on a remote
+machine.**
 
-## What is true and provable
+Renting a server takes a minute. Making a coding agent *live* on one is a pile of chores,
+individually trivial, collectively tedious, and repeated for every machine:
 
-- One click to a working machine; end to end takes about four minutes on Hetzner
-- Runs on Hetzner, AWS, DigitalOcean, Linode, Vultr and Scaleway via bundled OpenTofu
-- Claude Code runs as a non-root `claude` account with its own login
-- Machine rows show live CPU, memory and running agent sessions over SSH; blue means idle
-  and safe to stop, green means work is running
-- `codex-remote push` clones or copies a project and carries the untracked `.env` files
-- An MCP server lets an agent manage machines; reading is always on, changing is opt-in,
-  destroying is a separate switch
-- Everything installed is a systemd unit enabled at boot
-- 166 tests
-- MIT, open source
+- A host block in `~/.ssh/config`. It cannot be behind an `Include`, because the Codex app
+  parses that file with a library that never expands them, and a hidden host gives no error.
+- Installing the CLI, authenticating, and getting past a first-run wizard that blocks
+  forever under a service manager.
+- Claude Code needs its *own* login. A copied credential's refresh token is single-use, so
+  two installs invalidate each other.
+- Keeping it alive across a reboot, which means systemd units rather than a terminal.
+- MCP servers and projects stay on the Mac. A clone leaves the gitignored `.env` behind, so
+  the project arrives looking complete and does not run.
 
-## Brand commitments
+## Positioning
 
-- **Not affiliated with OpenAI or Anthropic.** This must be visible on the site. "Codex",
-  "ChatGPT", "Claude" and "Claude Code" are used only to say what it interoperates with.
-- Honest about the rough edges rather than polished over them: the build is ad-hoc signed,
-  not notarised, and the site says what that means.
-- No invented metrics, customers, testimonials or benchmarks. Nothing but what is above.
+One button to a working machine. A cloud is treated as data (OpenTofu HCL plus the
+environment its credentials map onto), so the provider catalogue is a JSON file fetched at
+runtime rather than code shipped in a release. There is no service in the middle and no
+account to create.
 
-## Primary action
+## Operating Context
 
-`brew install --cask pandelisz/tap/codex-remote` — this works today and must be the most
-prominent thing on the page after the proposition itself.
+- Lives in the menu bar, one click from whatever the user was doing; not in the Dock.
+- Works beside the Codex desktop app, Claude on the web and phone, a terminal, and SSH.
+- Agents drive it through an MCP server; everything is also scriptable as `codex-remote`.
 
-## Platform
+## Capabilities and Constraints
 
-Static site, no build step, deployed from `site/` by GitHub Actions to codexremote.io.
-macOS 15+ app; Swift/SwiftUI.
+- Hetzner, AWS, DigitalOcean, Linode, Vultr and Scaleway through bundled OpenTofu; boat
+  through its API with a browser sign-in; any existing machine over SSH.
+- Pause and resume on Hetzner, AWS, DigitalOcean and boat. Not yet on Linode, Vultr or
+  Scaleway.
+- Claude Code runs as a non-root `claude` account with its own login.
+- Rows show live CPU, memory and running sessions. Idle means safe to pause.
+- `codex-remote push` clones or copies a project and carries the untracked `.env` files.
+- MCP: reading is always on, changing is opt-in, destroying is a separate switch. It works
+  with the app open or closed.
+- Everything installed is a systemd unit enabled at boot.
+- macOS 15 or later, Apple silicon or Intel. MIT, open source.
+
+## Brand Commitments
+
+- Name: Codex Remote.
+- **Not affiliated with OpenAI or Anthropic**, visibly stated on the site. "Codex",
+  "ChatGPT", "Claude" and "Claude Code" only say what it works with.
+- Honest about rough edges rather than polished over them.
+
+## Evidence on Hand
+
+- Setup time: about four minutes on Hetzner; 35 seconds on boat in one live run on
+  2026-12-22.
+- 244 tests. Published builds are signed and notarised by Apple.
+- Real app captures with sample data in `site/img/`; app icon at `site/img/app-icon.png`.
+- Launch video and graphics in `launch/product-hunt/`.
+- No customers, testimonials, usage numbers or benchmarks exist. Never invent them.
+
+## Product Principles
+
+1. One action beats a guide. If a step can be done for the user, do it.
+2. Say what it costs and what it destroys before the button, not after.
+3. The user's cloud, keys and code stay theirs; nothing sits in between.
+4. State what does not work yet as plainly as what does.
+5. The install command, `brew install --cask pandelisz/tap/codex-remote`, is the primary
+   action on every public page.
+
+## Accessibility & Inclusion
+
+Status is never carried by colour alone. Motion respects Reduce Motion. The site must be
+usable without JavaScript, including the install command and download link.

@@ -26,6 +26,7 @@ public final class MachineManager: @unchecked Sendable {
     private var currentSettings: AppSettings
     private var observers: [UUID: @Sendable (Event) -> Void] = [:]
     private var activeProvisions: Set<UUID> = []
+    private var powerChanges = 0
     /// Set when the Codex app has to be restarted before it shows the current remotes.
     /// True when this process owns the tunnels, health polling and Codex app list.
     public private(set) var ownsRuntime = false
@@ -41,6 +42,10 @@ public final class MachineManager: @unchecked Sendable {
         machineList = machineStore.load().machines
         accountList = accountStore.load().accounts
         currentSettings = settingsStore.load()
+        // Before anything asks about a machine: its cloud may have come from a registry.
+        if let saved = RemoteProviderRegistry.shared.savedDocument(for: currentSettings.providerRegistryURL) {
+            registry.add(saved)
+        }
         Log.shared.attachFile()
     }
 
@@ -96,6 +101,12 @@ public final class MachineManager: @unchecked Sendable {
         return activeProvisions.contains(id)
     }
 
+    /// True while setup or a power change is still running in this process.
+    public var isBusy: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return !activeProvisions.isEmpty || powerChanges > 0
+    }
+
     // MARK: - Lifecycle
 
     /// Call once at launch: restores tunnels for machines that should be up and starts
@@ -143,6 +154,7 @@ public final class MachineManager: @unchecked Sendable {
     }
 
     public func shutdown() {
+        ownsRuntime = false
         Task { await health.stop() }
         TunnelManager.shared.stopAll()
         RuntimeLock.shared.release()
@@ -177,6 +189,9 @@ public final class MachineManager: @unchecked Sendable {
     }
 
     private func apply(_ probe: HealthMonitor.Probe) {
+        // A probe that finishes after the runtime was handed over must not write an old list
+        // over the new owner's.
+        guard ownsRuntime else { return }
         var changed = false
         lock.lock()
         if let index = machineList.firstIndex(where: { $0.id == probe.machineID }) {
@@ -249,9 +264,58 @@ public final class MachineManager: @unchecked Sendable {
         return account
     }
 
-    public func removeAccount(id: UUID) throws {
+    /// Runs a provider's browser sign-in and saves the account it leads to.
+    ///
+    /// Signing in to an account that is already saved renews it in place, which is also how a
+    /// connection the provider has dropped is repaired without losing its machines. `renewing`
+    /// names the account the user asked to renew, so signing in as somebody else is caught.
+    @discardableResult
+    public func signIn(kind: ProviderKind, label: String, renewing: UUID? = nil,
+                       open: @escaping @Sendable (URL) -> Void) async throws -> ProviderAccount {
+        guard let descriptor = registry.descriptor(for: kind), let signIn = descriptor.signIn else {
+            throw ProviderError.unsupported("signing in from a browser", provider: kind.rawValue)
+        }
+        let secret = try await signIn.authorize(open)
+        try Task.checkCancellation()
+
+        // Checked from memory first, so a failure leaves a working login untouched.
+        let candidate = ProviderAccount(kind: kind, label: label)
+        let scratch = InMemoryCredentialStore([candidate.keychainAccount(for: signIn.credentialKey): secret])
+        let identity = try await signIn.make(candidate, scratch).verify()
+
+        let wanted = renewing.flatMap { account(id: $0) }
+        if let wanted, let known = wanted.verifiedIdentity?.accountLabel, known != identity.accountLabel {
+            throw ProviderError.unsupported(
+                "swapping \(known) for \(identity.accountLabel). Sign in as \(known), or add the other one as a new account",
+                provider: descriptor.displayName)
+        }
+        let existing = wanted ?? accounts.first {
+            $0.kind == kind && $0.verifiedIdentity?.accountLabel == identity.accountLabel
+        }
+        var account = existing ?? candidate
+        account.verifiedIdentity = identity
+        try credentials.write(secret, for: account.keychainAccount(for: signIn.credentialKey))
+
         lock.lock()
-        guard let index = accountList.firstIndex(where: { $0.id == id }) else { lock.unlock(); return }
+        if let index = accountList.firstIndex(where: { $0.id == account.id }) {
+            accountList[index] = account
+        } else {
+            accountList.append(account)
+        }
+        let snapshot = accountList
+        lock.unlock()
+        try accountStore.save(AccountRegistry(accounts: snapshot))
+        emit(.accountsChanged)
+        Log.shared.info("accounts", "Signed in to \(kind) account \"\(account.label)\".")
+        return account
+    }
+
+    /// Forgets an account. For a browser sign-in the returned task also gives up the access at
+    /// the provider; a process about to exit should wait for it.
+    @discardableResult
+    public func removeAccount(id: UUID) throws -> Task<Void, Never>? {
+        lock.lock()
+        guard let index = accountList.firstIndex(where: { $0.id == id }) else { lock.unlock(); return nil }
         let account = accountList.remove(at: index)
         let inUse = machineList.contains { $0.spec.accountID == id }
         let snapshot = accountList
@@ -263,13 +327,22 @@ public final class MachineManager: @unchecked Sendable {
                 "removing an account that still has machines — delete its machines first",
                 provider: account.kind.rawValue)
         }
+        var revocation: Task<Void, Never>?
         if let descriptor = registry.descriptor(for: account.kind) {
             for field in descriptor.credentialFields {
                 try? credentials.remove(account.keychainAccount(for: field.key))
             }
+            if let signIn = descriptor.signIn {
+                let key = account.keychainAccount(for: signIn.credentialKey)
+                if let secret = try? credentials.read(key) {
+                    revocation = Task { await signIn.revoke(secret) }
+                }
+                try? credentials.remove(key)
+            }
         }
         try accountStore.save(AccountRegistry(accounts: snapshot))
         emit(.accountsChanged)
+        return revocation
     }
 
     public func provider(for account: ProviderAccount) throws -> ComputeProvider {
@@ -292,7 +365,7 @@ public final class MachineManager: @unchecked Sendable {
     public func capabilities(for accountID: UUID,
                              region: String? = nil) async throws -> ProviderCapabilities {
         guard let account = account(id: accountID) else {
-            throw ProviderError.unsupported("unknown account", provider: "codex-remote")
+            throw ProviderError.unknownAccount
         }
         await ensureShellEnvironmentLoaded()
         let provider = try provider(for: account)
@@ -322,7 +395,10 @@ public final class MachineManager: @unchecked Sendable {
         spec.name = uniqueName(from: spec.name)
 
         guard let account = account(id: spec.accountID) else {
-            throw ProviderError.unsupported("unknown account", provider: "codex-remote")
+            throw ProviderError.unknownAccount
+        }
+        guard spec.idleShutdownMinutes == 0 || account.kind.supportsIdleShutdown else {
+            throw ProviderError.unsupported("idle shutdown", provider: account.kind.rawValue)
         }
         // An "existing machine" account carries the key that already works on that host.
         if spec.privateKeyPathOverride == nil,
@@ -413,9 +489,11 @@ public final class MachineManager: @unchecked Sendable {
         guard let machine = machine(id: id), let instanceID = machine.instanceID,
               let account = account(id: machine.spec.accountID) else { return }
         update(id) { $0.powerIntent = intent }
+        lock.lock(); powerChanges += 1; lock.unlock()
 
         Task { [weak self] in
             guard let self else { return }
+            defer { lock.lock(); powerChanges -= 1; lock.unlock() }
             await ensureShellEnvironmentLoaded()
             do {
                 let provider = try self.provider(for: account)
@@ -431,7 +509,9 @@ public final class MachineManager: @unchecked Sendable {
                     // The address can change across a stop/start on some providers, so
                     // re-read it before reconnecting the tunnel.
                     let running = try await provider.waitForRunningInstance(id: instanceID, timeout: 300)
-                    update(id) { $0.instance = running }
+                    // So can the host key, on a provider that resumes onto a new host.
+                    try await provider.prepareSSH(running)
+                    update(id) { $0.adopt(running) }
                     if let refreshed = self.machine(id: id) {
                         _ = try? SSHConfigManager.sync(machines: self.machines)
                         TunnelManager.shared.start(refreshed)
@@ -705,7 +785,12 @@ public final class MachineManager: @unchecked Sendable {
                   let provider = try? self.provider(for: account) else { continue }
             do {
                 if let instance = try await provider.instance(id: instanceID) {
-                    update(machine.id) { $0.instance = instance }
+                    // Resumed from the provider's own console, possibly onto a new host.
+                    if instance.state == .running,
+                       machine.instance?.state != .running || machine.instance?.sshAddress != instance.sshAddress {
+                        try await provider.prepareSSH(instance)
+                    }
+                    update(machine.id) { $0.adopt(instance) }
                 } else {
                     update(machine.id) {
                         $0.stage = .failed

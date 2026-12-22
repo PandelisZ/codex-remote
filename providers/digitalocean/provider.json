@@ -1,0 +1,41 @@
+{
+  "$schema": "../schema.json",
+  "id": "digitalocean",
+  "type": "opentofu",
+  "displayName": "DigitalOcean",
+  "blurb": "Droplets across 14 regions. Needs a personal access token with write scope.",
+  "tokenHelpURL": "https://cloud.digitalocean.com/account/api/tokens",
+  "logoColor": "#0080FF",
+  "managesSSHKey": false,
+  "provider": {
+    "source": "digitalocean/digitalocean",
+    "version": "~> 2.40"
+  },
+  "credentials": [
+    {
+      "key": "token",
+      "label": "Personal access token",
+      "help": "DigitalOcean → API → Tokens → Generate New Token, with Write scope.",
+      "environmentVariable": "DIGITALOCEAN_TOKEN"
+    }
+  ],
+  "fallback": {
+    "regions": [
+      { "id": "nyc3", "label": "New York 3" },
+      { "id": "fra1", "label": "Frankfurt 1" },
+      { "id": "ams3", "label": "Amsterdam 3" },
+      { "id": "sfo3", "label": "San Francisco 3" }
+    ],
+    "sizes": [
+      { "id": "s-2vcpu-4gb", "label": "Basic 2/4", "vcpus": 2, "memoryGB": 4, "diskGB": 80, "monthlyPrice": 24 },
+      { "id": "s-4vcpu-8gb", "label": "Basic 4/8", "vcpus": 4, "memoryGB": 8, "diskGB": 160, "monthlyPrice": 48 }
+    ],
+    "images": [
+      { "id": "ubuntu-26-04-x64", "label": "Ubuntu 26.04" },
+      { "id": "ubuntu-24-04-x64", "label": "Ubuntu 24.04 LTS" }
+    ],
+    "defaultRegion": "nyc3",
+    "defaultSize": "s-2vcpu-4gb",
+    "defaultImage": "ubuntu-26-04-x64"
+  }
+}

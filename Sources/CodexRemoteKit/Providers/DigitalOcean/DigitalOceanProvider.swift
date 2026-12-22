@@ -18,24 +18,6 @@ public struct DigitalOceanProvider: ComputeProvider {
 
     init(http: HTTPClient) { self.http = http }
 
-    public static let descriptor = ProviderDescriptor(
-        kind: .digitalOcean,
-        displayName: "DigitalOcean",
-        blurb: "Droplets across 14 regions. Needs a personal access token with read & write.",
-        credentialFields: [
-            CredentialField(key: "token", label: "Personal access token",
-                            help: "DigitalOcean → API → Tokens → Generate New Token, with Write scope.",
-                            style: .secret, environmentVariable: "DIGITALOCEAN_TOKEN"),
-        ],
-        tokenHelpURL: "https://cloud.digitalocean.com/account/api/tokens",
-        make: { _, secrets in
-            guard let token = secrets["token"] else {
-                throw ProviderError.missingCredential(field: "Personal access token", provider: "DigitalOcean")
-            }
-            return DigitalOceanProvider(token: token)
-        }
-    )
-
     public func verify() async throws -> ProviderIdentity {
         let response = try await http.json(AccountEnvelope.self, "GET", "account")
         return ProviderIdentity(accountLabel: response.account.email ?? "DigitalOcean account",

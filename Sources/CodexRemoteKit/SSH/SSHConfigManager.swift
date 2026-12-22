@@ -97,6 +97,25 @@ public enum SSHConfigManager {
         }
     }
 
+    /// Records a host key the provider gave us over its own API, replacing whatever was known
+    /// for that address, so the first connection is checked rather than trusted.
+    static func pinHostKey(_ hostKey: String, address: String, port: Int) async throws {
+        guard let line = knownHostsLine(hostKey, address: address, port: port) else { return }
+        await forgetHostKey(address: address, port: port)
+        let path = SSHClient.knownHostsPath
+        var text = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
+        if !text.isEmpty, !text.hasSuffix("\n") { text += "\n" }
+        try (text + line + "\n").write(toFile: path, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
+    }
+
+    static func knownHostsLine(_ hostKey: String, address: String, port: Int) -> String? {
+        // Only the type and the blob: this goes into a file ssh trusts, one entry to a line.
+        let parts = hostKey.split(whereSeparator: \.isWhitespace)
+        guard parts.count >= 2, !address.contains(where: \.isWhitespace) else { return nil }
+        return "\(port == 22 ? address : "[\(address)]:\(port)") \(parts[0]) \(parts[1])"
+    }
+
     /// Removes everything Codex Remote put in the SSH config. Called by "Remove all machines".
     public static func teardown() throws {
         try? FileManager.default.removeItem(at: Paths.sshManagedFile)

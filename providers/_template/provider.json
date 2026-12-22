@@ -1,0 +1,35 @@
+{
+  "$schema": "../schema.json",
+  "id": "PROVIDER_ID",
+  "type": "opentofu",
+  "displayName": "TODO: the cloud's name as people write it",
+  "blurb": "TODO: one line. Where it runs, and what kind of token it needs.",
+  "tokenHelpURL": "https://example.com/TODO-the-page-where-you-create-a-token",
+  "logoColor": "#5B6472",
+  "provider": {
+    "source": "PROVIDER_SOURCE",
+    "version": "TODO: a pinned version such as ~> 1.4"
+  },
+  "credentials": [
+    {
+      "key": "token",
+      "label": "API token",
+      "help": "TODO: where to click, step by step, and which permissions to give it.",
+      "environmentVariable": "TODO_THE_VARIABLE_THE_OPENTOFU_PROVIDER_READS"
+    }
+  ],
+  "fallback": {
+    "regions": [
+      { "id": "TODO", "label": "City", "country": "DE" }
+    ],
+    "sizes": [
+      { "id": "TODO", "label": "Small", "vcpus": 2, "memoryGB": 4, "diskGB": 40, "monthlyPrice": 10 }
+    ],
+    "images": [
+      { "id": "TODO", "label": "Ubuntu 26.04" }
+    ],
+    "defaultRegion": "TODO",
+    "defaultSize": "TODO",
+    "defaultImage": "TODO"
+  }
+}

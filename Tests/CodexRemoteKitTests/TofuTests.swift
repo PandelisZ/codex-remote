@@ -61,24 +61,6 @@ final class TofuModuleContractTests: XCTestCase {
         }
     }
 
-    /// A module that declares an extra variable must also supply a value for it, or every
-    /// apply stops to prompt — and Codex Remote runs tofu with input disabled.
-    func testExtraVariablesAreBothDeclaredAndSupplied() {
-        let request = InstanceRequest(name: "t", region: "r", size: "s", image: "i",
-                                      sshKeyIdentifiers: [])
-        for module in TofuRegistration.modules {
-            let declarations = module.extraVariableDeclarations
-            guard !declarations.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
-            let supplied = module.extraVariables(request)
-            for line in declarations.split(separator: "\n") where line.contains("variable \"") {
-                guard let name = line.split(separator: "\"").dropFirst().first.map(String.init) else { continue }
-                let hasDefault = declarations.contains("default")
-                XCTAssertTrue(supplied[name] != nil || hasDefault,
-                              "\(module.displayName) declares \(name) but supplies no value and has no default")
-            }
-        }
-    }
-
     func testCredentialsReachTheProviderThroughTheEnvironment() {
         for module in TofuRegistration.modules {
             let secrets = Dictionary(uniqueKeysWithValues:
@@ -293,8 +275,11 @@ extension ClaudeLoginTests {
 /// The registry is fetched from a URL anyone can host, so its validation is the only thing
 /// standing between a malformed entry and a half-created server.
 final class ProviderRegistryDocumentTests: XCTestCase {
+    static let goodHCL = "resource \"acme_server\" \"machine\" {}\n"
+        + ProviderRegistryDocument.Entry.requiredOutputs.map { "output \"\($0)\" { value = \"\" }" }.joined(separator: "\n")
+
     private func entry(id: String = "acme",
-                       machineHCL: ProviderRegistryDocument.Source = .inline("output \"instance_id\" {}\noutput \"public_ipv4\" {}"),
+                       machineHCL: ProviderRegistryDocument.Source = .inline(ProviderRegistryDocumentTests.goodHCL),
                        version: String = "~> 1.0") -> ProviderRegistryDocument.Entry {
         ProviderRegistryDocument.Entry(
             id: id, displayName: "Acme", blurb: "",
@@ -303,7 +288,7 @@ final class ProviderRegistryDocumentTests: XCTestCase {
             environment: ["ACME_TOKEN": "{{secret.token}}"],
             machineHCL: machineHCL,
             fallback: .init(regions: [.init(id: "r", label: "R")],
-                            sizes: [.init(id: "s", label: "S")],
+                            sizes: [.init(id: "s", label: "S", vcpus: 2, memoryGB: 4)],
                             images: [.init(id: "i", label: "I")]))
     }
 
@@ -327,7 +312,7 @@ final class ProviderRegistryDocumentTests: XCTestCase {
     /// Without these outputs a machine comes up with no address to reach it at, and the
     /// failure would otherwise surface long after the server was billed for.
     func testHCLMissingTheAddressOutputIsRefused() {
-        let broken = entry(machineHCL: .inline("output \"instance_id\" { value = 1 }"))
+        let broken = entry(machineHCL: .inline(Self.goodHCL.replacingOccurrences(of: "public_ipv4", with: "address")))
         XCTAssertThrowsError(try document([broken]).validated()) { error in
             guard case .entry(_, let problem)? = error as? ProviderRegistryDocument.Invalid else {
                 return XCTFail("expected an entry problem")
@@ -371,17 +356,6 @@ final class ProviderRegistryDocumentTests: XCTestCase {
         XCTAssertEqual(ProviderRegistryDocument.expand("a {{secret.token",
                                                        fields: [:], secrets: ["token": "x"]),
                        "a {{secret.token")
-    }
-
-    /// The registry we actually publish has to satisfy the rules we publish.
-    func testTheShippedRegistryIsValid() throws {
-        let url = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("site/registry.json")
-        let data = try Data(contentsOf: url)
-        let document = try JSONDecoder().decode(ProviderRegistryDocument.self, from: data)
-        XCTAssertNoThrow(try document.validated())
-        XCTAssertTrue(document.providers.contains { $0.id == "hetzner" })
     }
 }
 

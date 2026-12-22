@@ -11,6 +11,7 @@ CodexRemoteApp (SwiftUI MenuBarExtra)     codex-remote (CLI)
         ├── TofuProvider ── TofuModule × Hetzner · DigitalOcean · EC2 · Linode · Vultr · Scaleway
         │        └── TofuRunner ── bundled OpenTofu binary
         ├── native API clients (Hetzner · DigitalOcean · EC2) as runtime delegates
+        ├── BoatProvider ── BoatSession (OAuth tokens, refreshed under a file lock)
         └── StaticHostProvider · MockProvider
         │
   SSHClient · BootstrapScript · CodexRegistrar
@@ -53,9 +54,22 @@ released automatically when the holder exits, even on a crash.
 Without it, the menu bar app and a `codex-remote` run both bind port 14560 and produce an
 endless "Address already in use" reconnect loop.
 
+## Browser sign-in accounts
+
+A provider with `ProviderDescriptor.signIn` has no fields to fill in. The sign-in is OAuth with
+PKCE and a redirect to a one-shot listener on this Mac's loopback interface (`OAuthLoopback`).
+
+boat's access tokens last an hour and each refresh token works once; presenting a spent one ends
+the connection. The app, the CLI and the MCP server share the login, so `BoatSession` refreshes
+under a `flock` and re-reads the keychain first. A refresh is never cancelled part way, because
+the new token has to be saved once it has been issued.
+
+boat can also resume a sandbox on a different host. `ComputeProvider.prepareSSH` runs each time
+a machine comes up, and pins the host key boat reports over its API.
+
 ## Why OpenTofu, and what it does not do
 
-Every machine is created and destroyed by OpenTofu, applying a per-cloud `TofuModule` in
+Every machine except those on boat, which has no OpenTofu provider, is created and destroyed by OpenTofu, applying a per-cloud `TofuModule` in
 its own workspace under `~/.codex-remote/tofu/machines/<machine-id>/`. The binary ships
 inside the app bundle; if it is missing the runner downloads a pinned release and verifies
 it against OpenTofu's published checksums before using it.

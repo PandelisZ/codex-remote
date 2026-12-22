@@ -60,6 +60,8 @@ public final class RuntimeLock: @unchecked Sendable {
     public func release() {
         lock.lock(); defer { lock.unlock() }
         guard held, descriptor >= 0 else { held = false; return }
+        // This process may live on, so do not leave it named as the holder.
+        ftruncate(descriptor, 0)
         flock(descriptor, LOCK_UN)
         close(descriptor)
         descriptor = -1

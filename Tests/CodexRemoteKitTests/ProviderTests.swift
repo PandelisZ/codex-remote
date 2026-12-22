@@ -104,7 +104,8 @@ final class ProviderRegistryTests: XCTestCase {
         for descriptor in descriptors {
             XCTAssertFalse(descriptor.displayName.isEmpty)
             XCTAssertFalse(descriptor.blurb.isEmpty)
-            XCTAssertFalse(descriptor.credentialFields.isEmpty, "\(descriptor.kind) needs at least one field")
+            XCTAssertTrue(!descriptor.credentialFields.isEmpty || descriptor.signIn != nil,
+                          "\(descriptor.kind) needs at least one field or a sign-in")
             for field in descriptor.credentialFields {
                 XCTAssertFalse(field.label.isEmpty)
                 XCTAssertFalse(field.help.isEmpty, "\(descriptor.kind).\(field.key) needs help text")
@@ -224,7 +225,7 @@ final class ASCIISafetyTests: XCTestCase {
     func testAWSModuleHCLIsASCII() {
         // The security group description carried an em dash, which failed every first
         // provision into a fresh account.
-        let body = TofuModule.awsEC2.machineBody
+        let body = TofuRegistration.module(for: .aws)!.machineBody
         XCTAssertTrue(body.allSatisfy(\.isASCII),
                       "non-ASCII in the AWS module reaches the EC2 API: " +
                       String(body.filter { !$0.isASCII }))
@@ -274,7 +275,7 @@ final class TofuProviderScopingTests: XCTestCase {
     private func awsProvider(region: String) -> TofuProvider {
         var account = ProviderAccount(kind: .aws, label: "test")
         account.plainFields["region"] = region
-        return TofuProvider(module: .awsEC2, account: account,
+        return TofuProvider(module: TofuRegistration.module(for: .aws)!, account: account,
                             secrets: ["accessKeyID": Secret("AKIAEXAMPLE"),
                                       "secretAccessKey": Secret("secret")],
                             runtime: AWSProvider(accessKeyID: "AKIAEXAMPLE",
@@ -326,7 +327,7 @@ final class SSHElevationTests: XCTestCase {
     func testTheAWSModuleStillExpectsTheUbuntuUser() {
         // If this ever becomes root, the elevation above turns into a no-op and the
         // regression would be silent.
-        XCTAssertEqual(TofuModule.awsEC2.sshUser, "ubuntu")
+        XCTAssertEqual(TofuRegistration.module(for: .aws)!.sshUser, "ubuntu")
     }
 }
 
@@ -425,6 +426,6 @@ final class RemoteFileOwnershipTests: XCTestCase {
     func testTheAWSImageStillLogsInAsANonRootUser() {
         // If this ever becomes root the two tests above stop meaning anything, and the bug
         // they describe becomes unreachable until some future provider reintroduces it.
-        XCTAssertEqual(TofuModule.awsEC2.sshUser, "ubuntu")
+        XCTAssertEqual(TofuRegistration.module(for: .aws)!.sshUser, "ubuntu")
     }
 }

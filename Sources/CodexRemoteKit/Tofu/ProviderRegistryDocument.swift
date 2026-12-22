@@ -1,25 +1,26 @@
 import Foundation
 
-/// A provider registry: clouds expressed as data, fetched from a URL rather than compiled in.
+/// A provider registry: clouds expressed as data.
 ///
-/// The point is that adding a cloud should not need an app release. Everything a provider
-/// needs is already data — some OpenTofu HCL, the environment variables its credentials map
-/// onto, and the lists that fill the New machine form — so it can live in a JSON file that
-/// anyone can host. Point Codex Remote at a different URL and you get a different catalogue:
-/// your own homelab module, a provider we have not added yet, or a fork with the exact
-/// packages and volumes your team wants baked in.
+/// Every provider is one of these entries, including the ones the app ships with.
+/// Each comes from a folder in `providers/` (see `ProviderFolder`), and the folders are compiled
+/// into `site/registry.json`. That file is built into the app and also published, so a new cloud
+/// reaches existing installs without a release, and anyone can host a registry of their own.
 ///
-/// The format is documented in `docs/registry.md`, and the official one lives at
-/// `https://codexremote.io/registry.json`.
+/// `docs/registry.md` describes the format.
 ///
-/// ## Why this is not a plugin system
-///
-/// Nothing here executes on your Mac. A registry supplies HCL that OpenTofu runs against
-/// the cloud you gave it credentials for, and Codex Remote validates the shape of every
-/// entry before it will offer it. That is still a meaningful amount of trust — HCL can
-/// create anything the token allows, and it can send outputs anywhere — so a registry is a
-/// thing you choose deliberately, and pointing at a new one is a decision the app makes
-/// visible rather than a silent background update.
+/// An entry supplies HCL that OpenTofu runs with the credentials you gave it. `HCLRules` refuses
+/// anything that would run commands or read files on this Mac, but what the HCL creates in the
+/// cloud is up to its author, and OpenTofu downloads and runs the provider plugin it names. So
+/// a registry is something you choose deliberately.
+/// What does a provider's work.
+public enum ProviderType: String, CaseIterable, Sendable {
+    /// HCL in the entry, run by the bundled OpenTofu. Needs no Swift and no release.
+    case openTofu = "opentofu"
+    /// A client in the app, listed in `CustomProviders`. Needs a release.
+    case custom
+}
+
 public struct ProviderRegistryDocument: Codable, Sendable, Equatable {
     /// Bumped only for breaking changes. A document from the future is refused rather than
     /// half-understood, because a partly-parsed cloud module is worse than no module.
@@ -46,74 +47,110 @@ public struct ProviderRegistryDocument: Codable, Sendable, Equatable {
         /// Stable identifier, e.g. `hetzner`. Machines record this, so changing it orphans
         /// existing machines — pick one and keep it.
         public let id: String
+        /// A `ProviderType`. Kept as text so a registry can list a type this build is too old
+        /// to know: that one provider is skipped and the rest still work.
+        public let type: String
         public let displayName: String
         public let blurb: String
         public let tokenHelpURL: String?
         /// Login user on this cloud's stock Ubuntu image.
         public let sshUser: String
-        /// False when the cloud rejects duplicate public keys and the key has to be
-        /// registered through its API first.
+        /// False when the cloud rejects duplicate public keys and the key has to be registered
+        /// through its API first. That needs a native client, so it is only for built-in clouds.
         public let managesSSHKey: Bool
-        public let supportsPause: Bool
+        public let logo: Logo?
 
-        public let provider: ProviderBlock
+        /// Which OpenTofu provider to use. Only for `opentofu`.
+        public let provider: ProviderBlock?
         public let credentials: [Credential]
-        /// Environment the OpenTofu provider reads, as templates. Keeping secrets here —
-        /// rather than in the HCL — is what keeps them out of the state file.
+        /// Environment the OpenTofu provider reads, as templates. Left out, each credential
+        /// goes to its own `environmentVariable`, which is what most providers want.
+        /// Secrets travel here rather than in the HCL to keep them out of the state file.
         public let environment: [String: String]
+        /// Values for `variable` blocks the HCL declares itself, as templates.
+        public let variables: [String: String]
 
         /// HCL that creates exactly one machine, plus the outputs listed in `docs/registry.md`.
         /// Either inline text, or a URL with a SHA-256 to fetch it from.
-        public let machineHCL: Source
-        /// Optional HCL of data sources and outputs only, used to fill the New machine
-        /// form. It must create nothing.
+        public let machineHCL: Source?
+        /// Optional HCL of data sources and outputs only, used to fill the New machine form.
         public let catalogHCL: Source?
-        public let catalog: CatalogMapping?
         /// Used when there is no catalog, or the catalog run fails.
-        public let fallback: Capabilities
-        public let extraVariables: ExtraVariables?
+        public let fallback: Capabilities?
 
-        public init(id: String, displayName: String, blurb: String, tokenHelpURL: String? = nil,
-                    sshUser: String = "root", managesSSHKey: Bool = true,
-                    supportsPause: Bool = true, provider: ProviderBlock,
-                    credentials: [Credential], environment: [String: String],
-                    machineHCL: Source, catalogHCL: Source? = nil,
-                    catalog: CatalogMapping? = nil, fallback: Capabilities,
-                    extraVariables: ExtraVariables? = nil) {
+        public init(id: String, type: String = ProviderType.openTofu.rawValue, displayName: String, blurb: String, tokenHelpURL: String? = nil,
+                    sshUser: String = "root", managesSSHKey: Bool = true, logo: Logo? = nil,
+                    provider: ProviderBlock? = nil, credentials: [Credential],
+                    environment: [String: String]? = nil, variables: [String: String] = [:],
+                    machineHCL: Source? = nil, catalogHCL: Source? = nil,
+                    fallback: Capabilities? = nil) {
             self.id = id
+            self.type = type
             self.displayName = displayName
             self.blurb = blurb
             self.tokenHelpURL = tokenHelpURL
             self.sshUser = sshUser
             self.managesSSHKey = managesSSHKey
-            self.supportsPause = supportsPause
+            self.logo = logo
             self.provider = provider
             self.credentials = credentials
-            self.environment = environment
+            self.environment = environment ?? Self.defaultEnvironment(credentials)
+            self.variables = variables
             self.machineHCL = machineHCL
             self.catalogHCL = catalogHCL
-            self.catalog = catalog
             self.fallback = fallback
-            self.extraVariables = extraVariables
         }
 
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
-            id = try c.decode(String.self, forKey: .id)
-            displayName = try c.decode(String.self, forKey: .displayName)
-            blurb = try c.decodeIfPresent(String.self, forKey: .blurb) ?? ""
-            tokenHelpURL = try c.decodeIfPresent(String.self, forKey: .tokenHelpURL)
-            sshUser = try c.decodeIfPresent(String.self, forKey: .sshUser) ?? "root"
-            managesSSHKey = try c.decodeIfPresent(Bool.self, forKey: .managesSSHKey) ?? true
-            supportsPause = try c.decodeIfPresent(Bool.self, forKey: .supportsPause) ?? true
-            provider = try c.decode(ProviderBlock.self, forKey: .provider)
-            credentials = try c.decodeIfPresent([Credential].self, forKey: .credentials) ?? []
-            environment = try c.decodeIfPresent([String: String].self, forKey: .environment) ?? [:]
-            machineHCL = try c.decode(Source.self, forKey: .machineHCL)
-            catalogHCL = try c.decodeIfPresent(Source.self, forKey: .catalogHCL)
-            catalog = try c.decodeIfPresent(CatalogMapping.self, forKey: .catalog)
-            fallback = try c.decode(Capabilities.self, forKey: .fallback)
-            extraVariables = try c.decodeIfPresent(ExtraVariables.self, forKey: .extraVariables)
+            try self.init(
+                id: c.decode(String.self, forKey: .id),
+                type: c.decodeIfPresent(String.self, forKey: .type) ?? ProviderType.openTofu.rawValue,
+                displayName: c.decode(String.self, forKey: .displayName),
+                blurb: c.decodeIfPresent(String.self, forKey: .blurb) ?? "",
+                tokenHelpURL: c.decodeIfPresent(String.self, forKey: .tokenHelpURL),
+                sshUser: c.decodeIfPresent(String.self, forKey: .sshUser) ?? "root",
+                managesSSHKey: c.decodeIfPresent(Bool.self, forKey: .managesSSHKey) ?? true,
+                logo: c.decodeIfPresent(Logo.self, forKey: .logo),
+                provider: c.decodeIfPresent(ProviderBlock.self, forKey: .provider),
+                credentials: c.decodeIfPresent([Credential].self, forKey: .credentials) ?? [],
+                environment: c.decodeIfPresent([String: String].self, forKey: .environment),
+                variables: c.decodeIfPresent([String: String].self, forKey: .variables) ?? [:],
+                machineHCL: c.decodeIfPresent(Source.self, forKey: .machineHCL),
+                catalogHCL: c.decodeIfPresent(Source.self, forKey: .catalogHCL),
+                fallback: c.decodeIfPresent(Capabilities.self, forKey: .fallback))
+        }
+
+        private static func defaultEnvironment(_ credentials: [Credential]) -> [String: String] {
+            var result: [String: String] = [:]
+            for credential in credentials {
+                guard let name = credential.environmentVariable else { continue }
+                result[name] = "{{\(credential.secret ? "secret" : "field").\(credential.key)}}"
+            }
+            return result
+        }
+
+        /// The same entry with its HCL fetched, which is what the app runs and caches.
+        func with(machineHCL: String?, catalogHCL: String?) -> Entry {
+            Entry(id: id, type: type, displayName: displayName, blurb: blurb, tokenHelpURL: tokenHelpURL,
+                  sshUser: sshUser, managesSSHKey: managesSSHKey, logo: logo, provider: provider,
+                  credentials: credentials, environment: environment, variables: variables,
+                  machineHCL: machineHCL.map(Source.inline), catalogHCL: catalogHCL.map(Source.inline),
+                  fallback: fallback)
+        }
+    }
+
+    /// A single-colour mark: a white shape on a coloured tile. Kept as path data rather than an
+    /// SVG document, so a registry cannot make the app render anything but a shape.
+    public struct Logo: Codable, Sendable, Equatable {
+        public let color: String
+        public let viewBox: String
+        public let path: String
+
+        public init(color: String, viewBox: String, path: String) {
+            self.color = color
+            self.viewBox = viewBox
+            self.path = path
         }
     }
 
@@ -183,14 +220,16 @@ public struct ProviderRegistryDocument: Codable, Sendable, Equatable {
         /// Read from this environment variable when present, so a token already exported
         /// in your shell does not have to be typed again.
         public let environmentVariable: String?
+        public let optional: Bool
 
-        public init(key: String, label: String, secret: Bool = true,
-                    help: String? = nil, environmentVariable: String? = nil) {
+        public init(key: String, label: String, secret: Bool = true, help: String? = nil,
+                    environmentVariable: String? = nil, optional: Bool = false) {
             self.key = key
             self.label = label
             self.secret = secret
             self.help = help
             self.environmentVariable = environmentVariable
+            self.optional = optional
         }
 
         public init(from decoder: Decoder) throws {
@@ -200,18 +239,29 @@ public struct ProviderRegistryDocument: Codable, Sendable, Equatable {
             secret = try c.decodeIfPresent(Bool.self, forKey: .secret) ?? true
             help = try c.decodeIfPresent(String.self, forKey: .help)
             environmentVariable = try c.decodeIfPresent(String.self, forKey: .environmentVariable)
+            optional = try c.decodeIfPresent(Bool.self, forKey: .optional) ?? false
         }
     }
 
+    /// A region, size or image in the New machine form. Only sizes use the numbers.
     public struct Option: Codable, Sendable, Equatable {
         public let id: String
         public let label: String
-        public init(id: String, label: String) { self.id = id; self.label = label }
+        public var country: String?
+        public var vcpus: Int?
+        public var memoryGB: Double?
+        public var diskGB: Int?
+        public var monthlyPrice: Double?
+        public var currency: String?
+        public var architecture: String?
+        /// Regions that stock this size. Left out, every region does.
+        public var regions: [String]?
 
-        public init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            id = try c.decode(String.self, forKey: .id)
-            label = try c.decodeIfPresent(String.self, forKey: .label) ?? id
+        public init(id: String, label: String, vcpus: Int? = nil, memoryGB: Double? = nil) {
+            self.id = id
+            self.label = label
+            self.vcpus = vcpus
+            self.memoryGB = memoryGB
         }
     }
 
@@ -234,49 +284,6 @@ public struct ProviderRegistryDocument: Codable, Sendable, Equatable {
             self.defaultImage = defaultImage
         }
     }
-
-    /// How to read a catalog run's outputs. Each entry names an output holding a list of
-    /// objects, and which of their keys are the id and the label.
-    public struct CatalogMapping: Codable, Sendable, Equatable {
-        public struct Field: Codable, Sendable, Equatable {
-            public let output: String
-            public let id: String
-            public let label: String?
-            public init(output: String, id: String, label: String? = nil) {
-                self.output = output
-                self.id = id
-                self.label = label
-            }
-        }
-        public let regions: Field?
-        public let sizes: Field?
-        public let images: Field?
-
-        public init(regions: Field? = nil, sizes: Field? = nil, images: Field? = nil) {
-            self.regions = regions
-            self.sizes = sizes
-            self.images = images
-        }
-    }
-
-    public struct ExtraVariables: Codable, Sendable, Equatable {
-        /// Extra HCL `variable` blocks this module needs.
-        public let declarations: String
-        /// Values for them, as templates.
-        public let values: [String: String]
-
-        public init(declarations: String = "", values: [String: String] = [:]) {
-            self.declarations = declarations
-            self.values = values
-        }
-
-        public init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            declarations = try c.decodeIfPresent(String.self, forKey: .declarations) ?? ""
-            values = try c.decodeIfPresent([String: String].self, forKey: .values) ?? [:]
-        }
-    }
-
 }
 
 extension ProviderRegistryDocument.Source: Codable {
@@ -348,34 +355,7 @@ extension ProviderRegistryDocument {
         guard duplicates.isEmpty else { throw Invalid.duplicateIDs(duplicates.sorted()) }
 
         for entry in providers {
-            if entry.id.trimmingCharacters(in: .whitespaces).isEmpty {
-                throw Invalid.entry(id: "(empty)", problem: "it has no id")
-            }
-            if entry.provider.source.isEmpty {
-                throw Invalid.entry(id: entry.id, problem: "no OpenTofu provider source")
-            }
-            if entry.provider.version.isEmpty {
-                throw Invalid.entry(id: entry.id, problem: "the provider version is unpinned; pin it so a machine built today matches one built next month")
-            }
-            if entry.machineHCL.reviewableText.isEmpty {
-                throw Invalid.entry(id: entry.id, problem: "no machineHCL, so it cannot create anything")
-            }
-            // Outputs are the contract between a module and the rest of the app; without
-            // them a machine would come up with no address to reach it at.
-            // Only checkable for inline HCL; a remote file is pinned by its hash instead
-            // and verified when it is fetched.
-            for required in ["instance_id", "public_ipv4"]
-            where entry.machineHCL.inlineText.map({ !$0.contains(required) }) == true {
-                throw Invalid.entry(id: entry.id,
-                                    problem: "machineHCL declares no `\(required)` output (see docs/registry.md)")
-            }
-            if entry.fallback.regions.isEmpty || entry.fallback.sizes.isEmpty || entry.fallback.images.isEmpty {
-                throw Invalid.entry(id: entry.id,
-                                    problem: "the fallback lists are incomplete; they are what the form shows when the catalog cannot be read")
-            }
-            for (variable, template) in entry.environment where template.isEmpty {
-                throw Invalid.entry(id: entry.id, problem: "environment variable `\(variable)` has an empty template")
-            }
+            if let problem = entry.problem() { throw Invalid.entry(id: entry.id, problem: problem) }
         }
         return self
     }
@@ -386,6 +366,8 @@ extension ProviderRegistryDocument {
     ///
     /// Deliberately tiny: a registry should be readable by someone who has never seen this
     /// codebase, and an expression language would make a JSON file into a program.
+    /// `{{random}}` is 48 random
+    /// hex characters, for APIs that insist on a password nobody will use.
     /// An unknown placeholder expands to empty rather than throwing, because a provider
     /// that ignores a variable it does not need is normal.
     public static func expand(_ template: String,
@@ -404,7 +386,9 @@ extension ProviderRegistryDocument {
             let token = rest[open.upperBound..<close.lowerBound]
                 .trimmingCharacters(in: .whitespaces)
             let parts = token.split(separator: ".", maxSplits: 1).map(String.init)
-            if parts.count == 2 {
+            if token == "random" {
+                result += (0..<24).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
+            } else if parts.count == 2 {
                 switch parts[0] {
                 case "secret": result += secrets[parts[1]] ?? ""
                 case "field": result += fields[parts[1]] ?? ""

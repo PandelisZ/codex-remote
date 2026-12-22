@@ -86,8 +86,6 @@ struct ClaudeSignInView: View {
                 .foregroundStyle(.red)
             }
 
-            Spacer(minLength: 0)
-
             HStack {
                 Spacer()
                 Button(phase == .done ? "Done" : "Cancel") {
@@ -96,14 +94,15 @@ struct ClaudeSignInView: View {
                 }
                     .keyboardShortcut(phase == .done ? .defaultAction : .cancelAction)
                 if phase == .waitingForCode {
-                    Button("Sign in") { submit() }
+                    Button("Sign In") { submit() }
                         .keyboardShortcut(.defaultAction)
                         .disabled(code.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
         }
         .padding(Theme.Space.gutter + Theme.Space.tight)
-        .frame(width: 460, height: 300)
+        .frame(width: 460)
+        .fixedSize(horizontal: false, vertical: true)
         .task { await begin() }
     }
 
@@ -136,8 +135,7 @@ struct ClaudeSignInView: View {
                         code = pasted.trimmingCharacters(in: .whitespacesAndNewlines)
                     }
                 } label: {
-                    Label("Paste", systemImage: "doc.on.clipboard")
-                        .labelStyle(.iconOnly)
+                    Text("Paste")
                 }
                 .help("Paste the code from the clipboard")
                 .accessibilityLabel("Paste the code")
@@ -151,7 +149,7 @@ struct ClaudeSignInView: View {
                 Button {
                     NSWorkspace.shared.open(pending.authorizeURL)
                 } label: {
-                    Label("Open the sign-in page again", systemImage: "safari")
+                    Label("Open Sign-In Page Again", systemImage: "safari")
                 }
                 .buttonStyle(.link)
                 .font(.caption)
@@ -164,7 +162,7 @@ struct ClaudeSignInView: View {
             let started = try await state.beginClaudeSignIn(machine)
             pending = started
             phase = .waitingForCode
-            NSWorkspace.shared.open(started.authorizeURL)
+            if !ScreenshotFixtures.enabled { NSWorkspace.shared.open(started.authorizeURL) }
             // Focus the field so returning from the browser and pressing ⌘V just works.
             codeFieldFocused = true
         } catch {

@@ -3,9 +3,9 @@ import Foundation
 /// One cloud, expressed as data: the OpenTofu provider to use, the HCL for a single
 /// machine, and how to turn credentials into the environment that provider reads.
 ///
-/// Adding a cloud is a new `TofuModule` value and one line in `ProviderRegistry` — no new
-/// Swift type, no new API client. That is the reason for bundling OpenTofu: its provider
-/// ecosystem is the part Codex Remote would otherwise have to rewrite per cloud.
+/// These are built from the folders in `providers/`, so adding a cloud needs no Swift. That is
+/// the reason for bundling OpenTofu: its provider ecosystem is the part Codex Remote would
+/// otherwise have to rewrite per cloud.
 ///
 /// Every module's HCL speaks the same contract so `TofuProvider` stays generic:
 ///
@@ -40,9 +40,7 @@ public struct TofuModule: Sendable {
     public let environment: @Sendable ([String: String], [String: Secret]) -> [String: String]
     /// Login user on this cloud's stock Ubuntu image.
     public let sshUser: String
-    /// Extra HCL variable declarations this module needs beyond the shared set.
-    public let extraVariableDeclarations: String
-    /// Values for those extra variables, computed per machine.
+    /// Values for variables the HCL declares beyond the shared set, computed per machine.
     public let extraVariables: @Sendable (InstanceRequest) -> [String: String]
     /// True when the module creates the SSH key resource itself. False means Codex Remote
     /// registers the key through the cloud's own API first and passes the ids in, which is
@@ -57,7 +55,6 @@ public struct TofuModule: Sendable {
                 fallbackCapabilities: @escaping @Sendable () -> ProviderCapabilities,
                 environment: @escaping @Sendable ([String: String], [String: Secret]) -> [String: String],
                 sshUser: String = "root", managesSSHKey: Bool = true,
-                extraVariableDeclarations: String = "",
                 extraVariables: @escaping @Sendable (InstanceRequest) -> [String: String] = { _ in [:] }) {
         self.kind = kind
         self.displayName = displayName
@@ -74,7 +71,6 @@ public struct TofuModule: Sendable {
         self.environment = environment
         self.sshUser = sshUser
         self.managesSSHKey = managesSSHKey
-        self.extraVariableDeclarations = extraVariableDeclarations
         self.extraVariables = extraVariables
     }
 
@@ -101,7 +97,6 @@ public struct TofuModule: Sendable {
         }
 
         \(Self.sharedVariables)
-        \(extraVariableDeclarations)
 
         \(machineBody)
         """

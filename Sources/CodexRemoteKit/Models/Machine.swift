@@ -280,6 +280,12 @@ public struct Machine: Codable, Hashable, Sendable, Identifiable {
         codexVersion = try container.decodeIfPresent(String.self, forKey: .codexVersion)
     }
 
+    /// Takes on what the provider just reported, including where SSH now listens.
+    public mutating func adopt(_ instance: Instance) {
+        self.instance = instance
+        if let port = instance.sshPort { sshPort = port }
+    }
+
     public var name: String { spec.name }
     public var endpoint: String { "ws://127.0.0.1:\(localPort)" }
     public var healthURL: URL { URL(string: "http://127.0.0.1:\(localPort)/healthz")! }

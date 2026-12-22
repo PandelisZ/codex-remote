@@ -5,6 +5,7 @@ import CodexRemoteKit
 struct CodexRemoteApp: App {
     static let panelWindowID = "codex-remote-panel"
     static let newMachineWindowID = "codex-remote-new-machine"
+    static let connectWindowID = "codex-remote-connect"
     static let activityWindowID = "codex-remote-activity"
     static let claudeSignInWindowID = "codex-remote-claude-signin"
     static let codexPairingWindowID = "codex-remote-codex-pairing"
@@ -24,6 +25,7 @@ struct CodexRemoteApp: App {
             MenuBarLabel(symbol: state.menuBarSymbol,
                          count: state.onlineCount,
                          spoken: state.menuBarAccessibilityLabel)
+                .environmentObject(state)
         }
         .menuBarExtraStyle(.window)
 
@@ -34,6 +36,7 @@ struct CodexRemoteApp: App {
         Window("Codex Remote", id: CodexRemoteApp.panelWindowID) {
             MenuBarView(showsPopoverHeader: false)
                 .environmentObject(state)
+                .drawnAsActiveForScreenshots()
                 .frame(width: Theme.popoverWidth)
                 .fixedSize(horizontal: true, vertical: false)
                 .toolbar {
@@ -60,9 +63,15 @@ struct CodexRemoteApp: App {
         // moment focus leaves it, which takes any sheet down with it, so anything the user
         // has to type into has to live in a window of its own.
         Window("New machine", id: CodexRemoteApp.newMachineWindowID) {
-            NewMachineSheet().environmentObject(state)
+            NewMachineWindow().environmentObject(state).drawnAsActiveForScreenshots()
         }
         .windowResizability(.contentSize)
+
+        Window("Connect a cloud", id: CodexRemoteApp.connectWindowID) {
+            ConnectHost().environmentObject(state).drawnAsActiveForScreenshots()
+        }
+        .windowResizability(.contentSize)
+        .defaultPosition(.center)
 
         Window("Codex Remote Activity", id: CodexRemoteApp.activityWindowID) {
             ActivityView().environmentObject(state)
@@ -89,6 +98,7 @@ struct CodexRemoteApp: App {
         Settings {
             SettingsView()
                 .environmentObject(state)
+                .drawnAsActiveForScreenshots()
         }
     }
 }
@@ -120,6 +130,7 @@ func openPanelWindow() {
 /// Lends the menu bar label its environment, which is the only place in an accessory app
 /// guaranteed to be instantiated at launch.
 private struct MenuBarLabel: View {
+    @EnvironmentObject private var state: AppState
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
     let symbol: String
@@ -140,12 +151,19 @@ private struct MenuBarLabel: View {
         .accessibilityLabel(spoken)
         .task {
             PanelWindow.shared.open = { openWindow(id: CodexRemoteApp.panelWindowID) }
-            if ScreenshotFixtures.mode == "new-machine" {
+            if ScreenshotFixtures.mode == "new-machine" || ScreenshotFixtures.mode == "states" {
                 openWindow(id: CodexRemoteApp.newMachineWindowID)
-                NSApp.activate(ignoringOtherApps: true)
-            } else if ScreenshotFixtures.mode == "settings" {
+            } else if let kind = ScreenshotFixtures.connectKind {
+                state.connecting = kind
+                openWindow(id: CodexRemoteApp.connectWindowID)
+            } else if ScreenshotFixtures.mode == "activity" {
+                openWindow(id: CodexRemoteApp.activityWindowID)
+            } else if ScreenshotFixtures.mode == "claude-signin" {
+                openWindow(id: CodexRemoteApp.claudeSignInWindowID)
+            } else if ScreenshotFixtures.mode == "pairing" {
+                openWindow(id: CodexRemoteApp.codexPairingWindowID)
+            } else if ScreenshotFixtures.mode == "settings" || ScreenshotFixtures.mode == "agents" {
                 openSettings()
-                NSApp.activate(ignoringOtherApps: true)
             }
         }
     }
@@ -158,6 +176,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // an accessory app is invisible to most window enumerations.
         let showInDock = ProcessInfo.processInfo.environment["CODEX_REMOTE_SHOW_IN_DOCK"] == "1"
         NSApp.setActivationPolicy(showInDock ? .regular : .accessory)
+        if let appearance = ScreenshotFixtures.appearance {
+            NSApp.appearance = NSAppearance(named: appearance == "light" ? .aqua : .darkAqua)
+            ScreenshotFixtures.drawWindowsAsActive()
+        }
         Log.shared.info("app", "Codex Remote started.")
 
         // Quietly: a laptop opened on a plane should not greet its owner with a failed

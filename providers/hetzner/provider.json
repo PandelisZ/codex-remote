@@ -1,0 +1,43 @@
+{
+  "$schema": "../schema.json",
+  "id": "hetzner",
+  "type": "opentofu",
+  "displayName": "Hetzner Cloud",
+  "blurb": "Cheap EU/US cloud servers. Needs a project API token with Read & Write.",
+  "tokenHelpURL": "https://console.hetzner.cloud/",
+  "logoColor": "#D50C2D",
+  "managesSSHKey": false,
+  "provider": {
+    "source": "hetznercloud/hcloud",
+    "version": "~> 1.48"
+  },
+  "credentials": [
+    {
+      "key": "token",
+      "label": "API token",
+      "help": "Hetzner Cloud Console → your project → Security → API tokens → Generate, with Read & Write.",
+      "environmentVariable": "HCLOUD_TOKEN"
+    }
+  ],
+  "fallback": {
+    "regions": [
+      { "id": "nbg1", "label": "Nuremberg", "country": "DE" },
+      { "id": "fsn1", "label": "Falkenstein", "country": "DE" },
+      { "id": "hel1", "label": "Helsinki", "country": "FI" },
+      { "id": "ash", "label": "Ashburn, VA", "country": "US" },
+      { "id": "hil", "label": "Hillsboro, OR", "country": "US" }
+    ],
+    "sizes": [
+      { "id": "cx23", "label": "CX23", "vcpus": 2, "memoryGB": 4, "diskGB": 40, "monthlyPrice": 6.59, "currency": "EUR" },
+      { "id": "cx33", "label": "CX33", "vcpus": 4, "memoryGB": 8, "diskGB": 80, "monthlyPrice": 10.19, "currency": "EUR" },
+      { "id": "ccx13", "label": "CCX13 (dedicated)", "vcpus": 2, "memoryGB": 8, "diskGB": 80, "monthlyPrice": 51.59, "currency": "EUR" }
+    ],
+    "images": [
+      { "id": "ubuntu-26.04", "label": "Ubuntu 26.04" },
+      { "id": "ubuntu-24.04", "label": "Ubuntu 24.04 LTS" }
+    ],
+    "defaultRegion": "nbg1",
+    "defaultSize": "cx23",
+    "defaultImage": "ubuntu-26.04"
+  }
+}

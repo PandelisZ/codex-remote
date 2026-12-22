@@ -1,0 +1,288 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Codex Remote provider",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "type",
+    "displayName",
+    "credentials"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string",
+      "description": "Same as the folder name. Machines remember it, so it can never change.",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "type": {
+      "enum": [
+        "opentofu",
+        "custom"
+      ],
+      "description": "opentofu: described by the .tf files here. custom: a Swift client listed in CustomProviders.swift."
+    },
+    "displayName": {
+      "type": "string",
+      "description": "The name as people write it."
+    },
+    "blurb": {
+      "type": "string",
+      "description": "One line shown when connecting: where it runs and what kind of token it needs."
+    },
+    "tokenHelpURL": {
+      "type": "string",
+      "description": "The page where someone creates a token. Opened by the Open button.",
+      "pattern": "^https://"
+    },
+    "logoColor": {
+      "type": "string",
+      "description": "Tile colour behind the white logo.",
+      "pattern": "^#[0-9A-Fa-f]{6}$"
+    },
+    "sshUser": {
+      "type": "string",
+      "description": "Login user on the cloud's stock Ubuntu image.",
+      "default": "root"
+    },
+    "managesSSHKey": {
+      "type": "boolean",
+      "default": true,
+      "description": "Leave this out. False is only for clouds with a native client in the app."
+    },
+    "provider": {
+      "type": "object",
+      "required": [
+        "source",
+        "version"
+      ],
+      "additionalProperties": false,
+      "description": "The OpenTofu provider. Only for the opentofu type.",
+      "properties": {
+        "source": {
+          "type": "string",
+          "description": "Such as hetznercloud/hcloud, from https://search.opentofu.org/providers"
+        },
+        "version": {
+          "type": "string",
+          "description": "A pinned version, such as ~> 1.48"
+        },
+        "body": {
+          "type": "string",
+          "description": "What goes inside the provider block. Usually left out."
+        }
+      }
+    },
+    "credentials": {
+      "type": "array",
+      "description": "What to ask for when connecting.",
+      "items": {
+        "type": "object",
+        "required": [
+          "key",
+          "label"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Name used in templates, as {{secret.key}} or {{field.key}}."
+          },
+          "label": {
+            "type": "string",
+            "description": "Shown above the field."
+          },
+          "help": {
+            "type": "string",
+            "description": "Where to click to get it, and which permissions to give it."
+          },
+          "environmentVariable": {
+            "type": "string",
+            "description": "The variable the OpenTofu provider reads. Also used if it is already set in the shell."
+          },
+          "secret": {
+            "type": "boolean",
+            "default": true,
+            "description": "False for things like a region or project id. Secrets go to the keychain."
+          },
+          "optional": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      }
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Only if a credential has to go somewhere other than its own environmentVariable."
+    },
+    "variables": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Values for variables machine.tf declares itself. {{random}} is a random password."
+    },
+    "fallback": {
+      "type": "object",
+      "required": [
+        "regions",
+        "sizes",
+        "images"
+      ],
+      "additionalProperties": false,
+      "description": "Fills the New Machine form when there is no catalog.tf, or it cannot be read. Only for the opentofu type.",
+      "properties": {
+        "regions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "label"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The cloud's own name for it, passed to machine.tf."
+              },
+              "label": {
+                "type": "string",
+                "description": "What people read."
+              },
+              "country": {
+                "type": "string",
+                "description": "Two-letter code."
+              }
+            }
+          }
+        },
+        "sizes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "label",
+              "vcpus",
+              "memoryGB"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The cloud's own name for it, passed to machine.tf."
+              },
+              "label": {
+                "type": "string",
+                "description": "What people read."
+              },
+              "vcpus": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "memoryGB": {
+                "type": "number"
+              },
+              "diskGB": {
+                "type": "integer"
+              },
+              "monthlyPrice": {
+                "type": "number",
+                "description": "Leave out rather than guess."
+              },
+              "currency": {
+                "enum": [
+                  "USD",
+                  "EUR"
+                ],
+                "default": "USD"
+              },
+              "regions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Regions that have this size. Left out, all do."
+              },
+              "architecture": {
+                "enum": [
+                  "x86",
+                  "arm"
+                ],
+                "default": "x86"
+              }
+            }
+          }
+        },
+        "images": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "label"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The cloud's own name for it, passed to machine.tf."
+              },
+              "label": {
+                "type": "string",
+                "description": "What people read."
+              },
+              "architecture": {
+                "enum": [
+                  "x86",
+                  "arm"
+                ],
+                "default": "x86"
+              }
+            }
+          }
+        },
+        "defaultRegion": {
+          "type": "string",
+          "description": "An id from regions."
+        },
+        "defaultSize": {
+          "type": "string",
+          "description": "An id from sizes. Pick at least 2 vCPU and 4 GB."
+        },
+        "defaultImage": {
+          "type": "string",
+          "description": "An id from images."
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "opentofu"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "provider",
+          "fallback"
+        ]
+      }
+    }
+  ]
+}

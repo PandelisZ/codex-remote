@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Fetches and caches the provider registry.
@@ -51,11 +52,11 @@ public actor RemoteProviderRegistry {
         self.session = session
     }
 
-    private var cacheFile: URL {
+    private nonisolated var cacheFile: URL {
         Paths.codexRemoteHome.appendingPathComponent("registry.json")
     }
 
-    private var metaFile: URL {
+    private nonisolated var metaFile: URL {
         Paths.codexRemoteHome.appendingPathComponent("registry-meta.json")
     }
 
@@ -95,6 +96,12 @@ public actor RemoteProviderRegistry {
 
     public func cachedDocument() -> Loaded? { cached ?? loadFromDisk(expecting: nil) }
 
+    /// The registry saved on disk for `url`, without waiting. Machines on a cloud that came from
+    /// a registry need it from the first moment, before any fetch could finish.
+    public nonisolated func savedDocument(for url: String) -> ProviderRegistryDocument? {
+        URL(string: url).flatMap { loadFromDisk(expecting: $0)?.document }
+    }
+
     /// Fetches and validates without touching the cache — what the Settings pane uses to
     /// check a URL before the user commits to it.
     public func preview(_ url: URL) async throws -> ProviderRegistryDocument {
@@ -110,18 +117,55 @@ public actor RemoteProviderRegistry {
         // provider that was fixed upstream, and this file is small.
         request.cachePolicy = .reloadIgnoringLocalCacheData
 
+        let data = try await body(of: request)
+        do {
+            let document = try JSONDecoder().decode(ProviderRegistryDocument.self, from: data).validated()
+            guard document.providers.contains(where: { [$0.machineHCL, $0.catalogHCL].contains { $0 != nil && $0?.inlineText == nil } }) else {
+                return document
+            }
+            var entries: [ProviderRegistryDocument.Entry] = []
+            for entry in document.providers {
+                entries.append(entry.with(machineHCL: try await text(of: entry.machineHCL),
+                                          catalogHCL: try await text(of: entry.catalogHCL)))
+            }
+            // Again, because the HCL rules could not see a remote file the first time.
+            return try ProviderRegistryDocument(formatVersion: document.formatVersion, name: document.name,
+                                                homepage: document.homepage, updated: document.updated,
+                                                providers: entries).validated()
+        } catch let invalid as ProviderRegistryDocument.Invalid {
+            throw Failure.unreadable(invalid.localizedDescription)
+        } catch let failure as Failure {
+            throw failure
+        } catch {
+            throw Failure.unreadable(error.localizedDescription)
+        }
+    }
+
+    private func body(of request: URLRequest) async throws -> Data {
         let (data, response) = try await session.data(for: request)
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw Failure.http(status: http.statusCode)
         }
-        do {
-            let document = try JSONDecoder().decode(ProviderRegistryDocument.self, from: data)
-            return try document.validated()
-        } catch let invalid as ProviderRegistryDocument.Invalid {
-            throw Failure.unreadable(invalid.localizedDescription)
-        } catch {
-            throw Failure.unreadable(error.localizedDescription)
+        return data
+    }
+
+    /// HCL text, fetched and matched against its hash when it lives elsewhere.
+    private func text(of source: ProviderRegistryDocument.Source?) async throws -> String? {
+        guard case .remote(let address, let sha256)? = source else { return source?.inlineText }
+        guard let url = URL(string: address), url.scheme == "https" else {
+            throw Failure.unreadable("`\(address)` is not an https address.")
         }
+        let data = try await body(of: URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData,
+                                                 timeoutInterval: 20))
+        return try Self.verified(data, sha256: sha256, from: address)
+    }
+
+    static func verified(_ data: Data, sha256: String, from address: String) throws -> String {
+        let actual = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        guard actual == sha256.lowercased() else {
+            throw Failure.unreadable("`\(address)` has changed since this registry was written: its SHA-256 is \(actual), not \(sha256).")
+        }
+        return String(decoding: data, as: UTF8.self)
     }
 
     private struct Meta: Codable { let source: String; let fetchedAt: Date }
@@ -143,7 +187,7 @@ public actor RemoteProviderRegistry {
     }
 
     /// `expecting` nil accepts whatever is cached, which is what a cold start wants.
-    private func loadFromDisk(expecting url: URL?) -> Loaded? {
+    private nonisolated func loadFromDisk(expecting url: URL?) -> Loaded? {
         guard let data = try? Data(contentsOf: cacheFile),
               let document = try? JSONDecoder().decode(ProviderRegistryDocument.self, from: data),
               let validated = try? document.validated() else { return nil }

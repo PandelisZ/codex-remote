@@ -1,0 +1,47 @@
+{
+  "$schema": "../schema.json",
+  "id": "vultr",
+  "type": "opentofu",
+  "displayName": "Vultr",
+  "blurb": "Vultr cloud compute in 30+ locations. Needs an API key, with your IP allowed in Vultr's API settings.",
+  "tokenHelpURL": "https://my.vultr.com/settings/#settingsapi",
+  "logoColor": "#007BFC",
+  "provider": {
+    "source": "vultr/vultr",
+    "version": "~> 2.21",
+    "body": "api_key     = var.vultr_api_key\nrate_limit  = 700\nretry_limit = 3"
+  },
+  "credentials": [
+    {
+      "key": "apiKey",
+      "label": "API key",
+      "help": "Vultr → Account → API → Personal Access Token. Add your current IP to the access control list there, or calls are refused.",
+      "environmentVariable": "VULTR_API_KEY"
+    }
+  ],
+  "environment": {
+    "TF_VAR_vultr_api_key": "{{secret.apiKey}}",
+    "VULTR_API_KEY": "{{secret.apiKey}}"
+  },
+  "fallback": {
+    "regions": [
+      { "id": "fra", "label": "Frankfurt", "country": "DE" },
+      { "id": "ams", "label": "Amsterdam", "country": "NL" },
+      { "id": "lhr", "label": "London", "country": "GB" },
+      { "id": "ewr", "label": "New Jersey", "country": "US" },
+      { "id": "sjc", "label": "Silicon Valley", "country": "US" },
+      { "id": "nrt", "label": "Tokyo", "country": "JP" }
+    ],
+    "sizes": [
+      { "id": "vc2-2c-4gb", "label": "Regular 2/4", "vcpus": 2, "memoryGB": 4, "diskGB": 80, "monthlyPrice": 20 },
+      { "id": "vc2-4c-8gb", "label": "Regular 4/8", "vcpus": 4, "memoryGB": 8, "diskGB": 160, "monthlyPrice": 40 },
+      { "id": "vhp-2c-4gb-amd", "label": "High Performance 2/4 AMD", "vcpus": 2, "memoryGB": 4, "diskGB": 128, "monthlyPrice": 24 }
+    ],
+    "images": [
+      { "id": "Ubuntu 26.04 x64", "label": "Ubuntu 26.04 LTS" }
+    ],
+    "defaultRegion": "fra",
+    "defaultSize": "vc2-2c-4gb",
+    "defaultImage": "Ubuntu 26.04 x64"
+  }
+}

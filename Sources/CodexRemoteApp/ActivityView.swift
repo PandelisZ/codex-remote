@@ -25,9 +25,14 @@ struct ActivityView: View {
                 LazyVStack(alignment: .leading, spacing: Theme.Space.hairline) {
                     ForEach(lines) { line in
                         HStack(alignment: .firstTextBaseline, spacing: Theme.Space.normal) {
+                            Text(line.at, format: .dateTime.hour().minute().second())
+                                .font(.system(size: 10, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 60, alignment: .leading)
+                                .help(line.at.formatted(date: .complete, time: .standard))
                             Text(line.scope)
                                 .font(.system(size: 10, design: .monospaced))
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(.secondary)
                                 .frame(width: 76, alignment: .leading)
                             Text(line.message)
                                 .font(.system(size: 11, design: .monospaced))
@@ -43,6 +48,19 @@ struct ActivityView: View {
                 .padding(.vertical, Theme.Space.normal)
             }
             .softScrollEdges()
+            .overlay {
+                if lines.isEmpty {
+                    if state.activity.isEmpty {
+                        ContentUnavailableView("No activity yet", systemImage: "list.bullet.rectangle",
+                                               description: Text("Setup steps, connections and errors appear here as they happen."))
+                    } else if filter.isEmpty {
+                        ContentUnavailableView("Nothing at this level", systemImage: "line.3.horizontal.decrease.circle",
+                                               description: Text("Choose All to see every message."))
+                    } else {
+                        ContentUnavailableView.search(text: filter)
+                    }
+                }
+            }
             .onChange(of: lines.count) {
                 if let last = lines.last { proxy.scrollTo(last.id, anchor: .bottom) }
             }
@@ -67,7 +85,7 @@ struct ActivityView: View {
                 Button {
                     state.revealLogs()
                 } label: {
-                    Label("Reveal log file", systemImage: "folder")
+                    Label("Reveal Log File", systemImage: "folder")
                 }
                 .help("Show codex-remote.log in the Finder")
             }

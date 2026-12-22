@@ -1,0 +1,67 @@
+{
+  "$schema": "../schema.json",
+  "id": "aws",
+  "type": "opentofu",
+  "displayName": "Amazon EC2",
+  "blurb": "EC2 instances in your default VPC. Needs an IAM access key with EC2 permissions.",
+  "tokenHelpURL": "https://console.aws.amazon.com/iam/home#/security_credentials",
+  "logoColor": "#232F3E",
+  "sshUser": "ubuntu",
+  "provider": {
+    "source": "hashicorp/aws",
+    "version": "~> 5.60",
+    "body": "region = var.region"
+  },
+  "credentials": [
+    {
+      "key": "accessKeyID",
+      "label": "Access key ID",
+      "help": "IAM user or role access key, e.g. AKIA…",
+      "environmentVariable": "AWS_ACCESS_KEY_ID"
+    },
+    {
+      "key": "secretAccessKey",
+      "label": "Secret access key",
+      "help": "The matching secret.",
+      "environmentVariable": "AWS_SECRET_ACCESS_KEY"
+    },
+    {
+      "key": "sessionToken",
+      "label": "Session token",
+      "help": "Only for temporary STS credentials. Leave blank for a long-lived IAM key.",
+      "environmentVariable": "AWS_SESSION_TOKEN",
+      "optional": true
+    },
+    {
+      "key": "region",
+      "label": "Default region",
+      "help": "e.g. eu-central-1. Machines are created here unless you pick another region.",
+      "environmentVariable": "AWS_REGION",
+      "secret": false
+    }
+  ],
+  "fallback": {
+    "regions": [
+      { "id": "eu-central-1", "label": "Frankfurt" },
+      { "id": "eu-west-1", "label": "Ireland" },
+      { "id": "us-east-1", "label": "N. Virginia" },
+      { "id": "us-west-2", "label": "Oregon" }
+    ],
+    "sizes": [
+      { "id": "t3.small", "label": "t3.small", "vcpus": 2, "memoryGB": 2, "diskGB": 30 },
+      { "id": "t3.medium", "label": "t3.medium", "vcpus": 2, "memoryGB": 4, "diskGB": 30 },
+      { "id": "t3.large", "label": "t3.large", "vcpus": 2, "memoryGB": 8, "diskGB": 30 },
+      { "id": "t3.xlarge", "label": "t3.xlarge", "vcpus": 4, "memoryGB": 16, "diskGB": 30 },
+      { "id": "m7i.large", "label": "m7i.large", "vcpus": 2, "memoryGB": 8, "diskGB": 30 },
+      { "id": "m7i.xlarge", "label": "m7i.xlarge", "vcpus": 4, "memoryGB": 16, "diskGB": 30 },
+      { "id": "m7i.2xlarge", "label": "m7i.2xlarge", "vcpus": 8, "memoryGB": 32, "diskGB": 30 },
+      { "id": "c7i.2xlarge", "label": "c7i.2xlarge", "vcpus": 8, "memoryGB": 16, "diskGB": 30 }
+    ],
+    "images": [
+      { "id": "", "label": "Ubuntu 26.04 (latest Canonical AMI)" }
+    ],
+    "defaultRegion": "eu-central-1",
+    "defaultSize": "t3.medium",
+    "defaultImage": ""
+  }
+}

@@ -109,6 +109,13 @@ extension View {
     }
 }
 
+// MARK: - Names
+
+extension ProviderKind {
+    /// The cloud's name as people know it. The raw value is an identifier for files.
+    var title: String { ProviderRegistry.shared.descriptor(for: self)?.displayName ?? rawValue }
+}
+
 // MARK: - Status
 
 /// How a machine's state is shown.
@@ -122,11 +129,14 @@ struct MachinePresentation {
     let tint: Color
     let spokenState: String
 
+    /// The same words on screen as VoiceOver reads.
+    var label: String { spokenState.prefix(1).uppercased() + spokenState.dropFirst() }
+
     init(_ machine: Machine, isProvisioning: Bool) {
         if machine.stage == .failed {
             symbol = "exclamationmark.triangle.fill"
             tint = .red
-            spokenState = "needs attention"
+            spokenState = "setup failed"
         } else if isProvisioning || machine.stage != .ready {
             symbol = "arrow.triangle.2.circlepath"
             tint = .accentColor
@@ -143,11 +153,11 @@ struct MachinePresentation {
                 case .some(0):
                     symbol = "moon.zzz.fill"
                     tint = .blue
-                    spokenState = "online and idle, safe to stop"
+                    spokenState = "idle, safe to pause"
                 case .some(let count):
                     symbol = "checkmark.circle.fill"
                     tint = .green
-                    spokenState = "online, \(count) session\(count == 1 ? "" : "s") running"
+                    spokenState = "\(count) session\(count == 1 ? "" : "s") running"
                 case .none:
                     symbol = "checkmark.circle.fill"
                     tint = .green
@@ -175,6 +185,7 @@ struct StatusIndicator: View {
     let presentation: MachinePresentation
     var isAnimating = false
     @State private var spin = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Image(systemName: presentation.symbol)
@@ -184,7 +195,7 @@ struct StatusIndicator: View {
             .rotationEffect(.degrees(isAnimating && spin ? 360 : 0))
             .animation(isAnimating ? .linear(duration: 1.8).repeatForever(autoreverses: false) : .default,
                        value: spin)
-            .onAppear { if isAnimating { spin = true } }
+            .onAppear { if isAnimating, !reduceMotion { spin = true } }
             .accessibilityHidden(true)
     }
 }
@@ -207,5 +218,41 @@ struct IconButton: View {
         .buttonStyle(.borderless)
         .help(help)
         .accessibilityLabel(help)
+    }
+}
+
+extension View {
+    /// Explanatory text under a form section. A grouped form aligns footers to the trailing
+    /// edge, which leaves a wrapped paragraph ragged on the side it is read from.
+    func noteStyle() -> some View {
+        font(.caption)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Shows the app's current message at the foot of a window, so the result of a button
+    /// appears where it was pressed and not only in the menu bar panel.
+    func showsBanner() -> some View { modifier(BannerFooter()) }
+}
+
+struct SectionNote: View {
+    private let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View { Text(text).noteStyle() }
+}
+
+private struct BannerFooter: ViewModifier {
+    @EnvironmentObject private var state: AppState
+
+    func body(content: Content) -> some View {
+        content.safeAreaInset(edge: .bottom, spacing: 0) {
+            if let banner = state.banner {
+                BannerView(banner: banner) { state.banner = nil }
+                    .background(.bar)
+                    .overlay(alignment: .top) { Divider() }
+            }
+        }
     }
 }

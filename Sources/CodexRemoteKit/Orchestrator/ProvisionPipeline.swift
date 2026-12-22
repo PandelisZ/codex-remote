@@ -123,7 +123,7 @@ public final class ProvisionPipeline: @unchecked Sendable {
         )
         let instance = try await provider.createInstance(request)
         machine.instanceID = instance.id
-        machine.instance = instance
+        machine.adopt(instance)
         machine.sshUser = provider.defaultSSHUser(forImage: machine.spec.image)
         publish(machine, "Created \(provider.displayName) instance \(instance.id)")
         return machine
@@ -161,7 +161,7 @@ public final class ProvisionPipeline: @unchecked Sendable {
             publish(machine, "Instance is powered off; starting it")
             try await provider.power(.start, instanceID: id)
         }
-        machine.instance = instance
+        machine.adopt(instance)
         return try await waitForBoot(machine)
     }
 
@@ -174,7 +174,7 @@ public final class ProvisionPipeline: @unchecked Sendable {
         let instance = try await provider.waitForRunningInstance(id: id, timeout: 420) { current in
             Log.shared.debug("provision", "\(machine.name): state=\(current.state.rawValue) ip=\(current.sshAddress ?? "—")")
         }
-        machine.instance = instance
+        machine.adopt(instance)
         publish(machine, "Instance is up at \(instance.sshAddress ?? "unknown")")
         return machine
     }
@@ -188,6 +188,7 @@ public final class ProvisionPipeline: @unchecked Sendable {
         // A recycled cloud IP may still carry an old host key in Codex Remote's known_hosts;
         // clear it so accept-new can record the new one instead of failing.
         await SSHConfigManager.forgetHostKey(address: address, port: machine.sshPort)
+        if let instance = machine.instance { try await provider.prepareSSH(instance) }
 
         publish(machine, "Waiting for SSH on \(address)")
         let ssh = client(for: machine)

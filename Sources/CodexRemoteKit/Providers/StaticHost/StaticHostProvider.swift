@@ -19,32 +19,13 @@ public struct StaticHostProvider: ComputeProvider {
         self.user = user
     }
 
-    public static let descriptor = ProviderDescriptor(
-        kind: .existingHost,
-        displayName: "Existing machine (SSH)",
-        blurb: "A Linux box you already have. Codex Remote installs Codex on it and wires it up, but never creates or deletes anything.",
-        credentialFields: [
-            CredentialField(key: "address", label: "Host",
-                            help: "Hostname or IP Codex Remote should SSH to, e.g. 203.0.113.10 or build-box.example.com.",
-                            style: .plain),
-            CredentialField(key: "user", label: "Login user",
-                            help: "SSH user with sudo-free root, or root itself. Defaults to root.",
-                            style: .plain, isOptional: true),
-            CredentialField(key: "port", label: "SSH port",
-                            help: "Defaults to 22.",
-                            style: .plain, isOptional: true),
-            CredentialField(key: "privateKeyPath", label: "Private key",
-                            help: "Path to the key that already authorises you on that host, e.g. ~/.ssh/id_ed25519. Leave blank to use Codex Remote's own key (you must install its public key yourself).",
-                            style: .plain, isOptional: true),
-        ],
-        make: { account, _ in
-            guard let address = account.plainFields["address"], !address.isEmpty else {
-                throw ProviderError.missingCredential(field: "Host", provider: "Existing machine (SSH)")
-            }
-            return StaticHostProvider(address: address,
-                                      user: account.plainFields["user"].flatMap { $0.isEmpty ? nil : $0 } ?? "root")
+    static let custom = CustomProvider { account, _ in
+        guard let address = account.plainFields["address"], !address.isEmpty else {
+            throw ProviderError.missingCredential(field: "Host", provider: "Existing machine (SSH)")
         }
-    )
+        return StaticHostProvider(address: address,
+                                  user: account.plainFields["user"].flatMap { $0.isEmpty ? nil : $0 } ?? "root")
+    }
 
     public func verify() async throws -> ProviderIdentity {
         ProviderIdentity(accountLabel: "\(user)@\(address)",

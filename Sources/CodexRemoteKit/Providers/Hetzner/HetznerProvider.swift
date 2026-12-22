@@ -18,24 +18,6 @@ public struct HetznerProvider: ComputeProvider {
 
     init(http: HTTPClient) { self.http = http }
 
-    public static let descriptor = ProviderDescriptor(
-        kind: .hetzner,
-        displayName: "Hetzner Cloud",
-        blurb: "Cheap EU/US cloud servers. Needs a project API token with read & write.",
-        credentialFields: [
-            CredentialField(key: "token", label: "API token",
-                            help: "Hetzner Cloud Console → your project → Security → API tokens → Generate, with Read & Write.",
-                            style: .secret, environmentVariable: "HCLOUD_TOKEN"),
-        ],
-        tokenHelpURL: "https://console.hetzner.cloud/",
-        make: { _, secrets in
-            guard let token = secrets["token"] else {
-                throw ProviderError.missingCredential(field: "API token", provider: "Hetzner Cloud")
-            }
-            return HetznerProvider(token: token)
-        }
-    )
-
     // MARK: - Protocol
 
     public func verify() async throws -> ProviderIdentity {

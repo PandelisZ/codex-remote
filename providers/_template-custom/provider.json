@@ -1,0 +1,17 @@
+{
+  "$schema": "../schema.json",
+  "id": "PROVIDER_ID",
+  "type": "custom",
+  "displayName": "TODO: the service's name as people write it",
+  "blurb": "TODO: one line. What it runs, and what kind of token it needs.",
+  "tokenHelpURL": "https://example.com/TODO-the-page-where-you-create-a-token",
+  "logoColor": "#5B6472",
+  "credentials": [
+    {
+      "key": "token",
+      "label": "API token",
+      "help": "TODO: where to click, step by step, and which permissions to give it.",
+      "environmentVariable": "TODO_A_VARIABLE_PEOPLE_ALREADY_EXPORT"
+    }
+  ]
+}

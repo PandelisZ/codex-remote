@@ -19,14 +19,20 @@ public enum TofuValidator {
         modules: [TofuModule] = TofuRegistration.modules,
         onProgress: (@Sendable (String) -> Void)? = nil
     ) async -> [Report] {
-        var reports: [Report] = []
-        for module in modules {
-            reports.append(await validate(module: module, catalogue: false, onProgress: onProgress))
-            if module.catalogConfiguration() != nil {
-                reports.append(await validate(module: module, catalogue: true, onProgress: onProgress))
-            }
+        let jobs = modules.flatMap { module in
+            [(module, false)] + (module.catalogBody == nil ? [] : [(module, true)])
         }
-        return reports
+        // A few at a time: each is mostly waiting on a download, and OpenTofu locks the plugin
+        // cache they share.
+        return await withTaskGroup(of: (Int, Report).self) { group in
+            var reports: [Int: Report] = [:]
+            for (index, (module, catalogue)) in jobs.enumerated() {
+                if index >= 3, let done = await group.next() { reports[done.0] = done.1 }
+                group.addTask { (index, await validate(module: module, catalogue: catalogue, onProgress: onProgress)) }
+            }
+            for await done in group { reports[done.0] = done.1 }
+            return jobs.indices.compactMap { reports[$0] }
+        }
     }
 
     public static func validate(module: TofuModule, catalogue: Bool,

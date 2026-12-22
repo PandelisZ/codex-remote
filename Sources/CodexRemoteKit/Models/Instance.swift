@@ -152,11 +152,15 @@ public struct Instance: Codable, Hashable, Sendable, Identifiable {
     public let providerKind: ProviderKind
     /// Anything provider-specific worth surfacing but not worth modelling.
     public let metadata: [String: String]
+    /// Where SSH listens, for a provider that can put it somewhere other than 22 and move it
+    /// between boots. nil leaves the machine's own setting alone.
+    public let sshPort: Int?
 
     public init(id: String, name: String, state: InstanceState, publicIPv4: String? = nil,
                 publicIPv6: String? = nil, privateIPv4: String? = nil, region: String,
                 size: String, image: String? = nil, createdAt: Date? = nil,
-                providerKind: ProviderKind, metadata: [String: String] = [:]) {
+                providerKind: ProviderKind, metadata: [String: String] = [:],
+                sshPort: Int? = nil) {
         self.id = id
         self.name = name
         self.state = state
@@ -169,6 +173,7 @@ public struct Instance: Codable, Hashable, Sendable, Identifiable {
         self.createdAt = createdAt
         self.providerKind = providerKind
         self.metadata = metadata
+        self.sshPort = sshPort
     }
 
     /// Tolerant of fields added later — see `MachineSpec.init(from:)`.
@@ -187,6 +192,7 @@ public struct Instance: Codable, Hashable, Sendable, Identifiable {
         providerKind = try container.decodeIfPresent(ProviderKind.self, forKey: .providerKind)
             ?? ProviderKind("unknown")
         metadata = try container.decodeIfPresent([String: String].self, forKey: .metadata) ?? [:]
+        sshPort = try container.decodeIfPresent(Int.self, forKey: .sshPort)
     }
 
     /// The address SSH should dial. IPv4 first because more home networks can reach it.

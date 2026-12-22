@@ -14,7 +14,7 @@ struct MenuBarView: View {
     @Environment(\.openWindow) private var openWindow
     /// Removal is confirmed inline rather than in an alert: an alert raised from a menu bar
     /// popover disappears with the popover as soon as focus moves.
-    @State private var pendingDeletion: Machine?
+    @State private var pendingDeletion: Machine? = ScreenshotFixtures.mode == "removing" ? ScreenshotFixtures.machines.first : nil
     @State private var promptCopied = false
 
     var body: some View {
@@ -116,68 +116,30 @@ struct MenuBarView: View {
         }
     }
 
+    /// One question at a time: which cloud, then make the machine.
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: Theme.Space.gutter) {
-            HStack(spacing: Theme.Space.normal) {
-                if let icon = NSImage(named: NSImage.applicationIconName) {
-                    Image(nsImage: icon)
-                        .resizable()
-                        .frame(width: 44, height: 44)
-                        .accessibilityHidden(true)
-                } else {
-                    Image(systemName: "server.rack")
-                        .font(.system(size: 32))
-                        .frame(width: 44, height: 44)
-                        .accessibilityHidden(true)
-                }
-
-                VStack(alignment: .leading, spacing: Theme.Space.hairline) {
-                    Text("Set up your first machine")
-                        .font(.headline)
-                    Text("A cloud server for Codex, Claude Code, or both.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            VStack(alignment: .leading, spacing: Theme.Space.normal) {
-                if state.accounts.isEmpty {
-                    setupStep(1, title: "Connect a cloud account",
-                              detail: "Add a provider token. It stays in your Mac's keychain.",
-                              action: {
-                                  NSApp.activate(ignoringOtherApps: true)
-                                  openSettings()
-                              })
-                } else {
-                    setupStep(1, title: "Cloud account connected",
-                              detail: "Your provider is ready to create a machine.")
-                }
-                setupStep(2, title: "Create a machine",
-                          detail: "Choose a region, size, and agents. Review the price before creating it.")
+            if let account = state.accounts.first {
+                readyToCreate(account)
+            } else {
+                chooseCloud
             }
 
             Divider()
 
-            VStack(alignment: .leading, spacing: Theme.Space.snug) {
-                Text("Want your agent to walk you through it?")
-                    .font(.subheadline.weight(.medium))
-                Text("Copy the setup prompt and paste it into Codex or Claude. It will ask one question at a time and show you the command before creating a server.")
-                    .font(.caption)
+            HStack(spacing: Theme.Space.normal) {
+                Image(systemName: "sparkles")
                     .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                Button {
-                    state.copySetupPrompt()
-                } label: {
-                    Label(promptCopied ? "Copied — paste into your agent" : "Copy setup prompt",
-                          systemImage: promptCopied ? "checkmark" : "doc.on.doc")
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-                .help("Copy instructions for an agent to help set up a machine")
+                    .accessibilityHidden(true)
+                Text("Or let Codex or Claude guide you")
+                    .font(.callout)
+                Spacer()
+                Button(promptCopied ? "Copied" : "Copy Prompt") { state.copySetupPrompt() }
+                    .controlSize(.small)
+                    .help("Copy a prompt to paste into your agent. It asks one question at a time.")
             }
         }
-        .padding(Theme.Space.gutter + Theme.Space.tight)
+        .padding(Theme.Space.gutter)
         .onChange(of: state.setupPromptCopiedAt) { _, _ in
             withAnimation { promptCopied = true }
             Task {
@@ -187,46 +149,88 @@ struct MenuBarView: View {
         }
     }
 
-    private func setupStep(_ number: Int, title: String, detail: String,
-                           action: (() -> Void)? = nil) -> some View {
-        HStack(alignment: .top, spacing: Theme.Space.normal) {
-            Text("\(number)")
-                .font(.caption.weight(.semibold).monospacedDigit())
-                .foregroundStyle(.secondary)
-                .frame(width: 16, alignment: .leading)
-            VStack(alignment: .leading, spacing: Theme.Space.hairline) {
-                Text(title).font(.subheadline.weight(.medium))
-                Text(detail)
-                    .font(.caption)
+    private var chooseCloud: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.roomy) {
+            VStack(alignment: .leading, spacing: Theme.Space.tight) {
+                Text("Where should your machine run?")
+                    .font(.title3.weight(.semibold))
+                Text("Choose a cloud. Codex and Claude Code are installed for you.")
+                    .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                if let action {
-                    Button("Connect provider…", action: action)
-                        .controlSize(.small)
-                        .padding(.top, Theme.Space.snug)
+            }
+
+            // The one that needs nothing prepared goes first and says so.
+            ForEach(clouds.filter { $0.signIn != nil }) { cloud in
+                CloudButton(descriptor: cloud, note: "Easiest: sign in with your browser") { connect(cloud.kind) }
+            }
+
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.Space.normal), count: 2),
+                      spacing: Theme.Space.normal) {
+                ForEach(clouds.filter { $0.signIn == nil && $0.kind != .existingHost }) { cloud in
+                    CloudButton(descriptor: cloud) { connect(cloud.kind) }
                 }
             }
+
+            ForEach(clouds.filter { $0.kind == .existingHost }) { host in
+                CloudButton(descriptor: host, note: "Any Linux machine you can reach over SSH") { connect(host.kind) }
+            }
+
+            Label("You pay the cloud directly. Nothing is created until you say so.", systemImage: "lock.shield")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private var clouds: [ProviderDescriptor] { ProviderRegistry.shared.all }
+
+    private func readyToCreate(_ account: ProviderAccount) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Space.roomy) {
+            HStack(spacing: Theme.Space.normal) {
+                ProviderLogo(kind: account.kind, size: 40)
+                VStack(alignment: .leading, spacing: Theme.Space.hairline) {
+                    Text("\(account.label) is connected")
+                        .font(.title3.weight(.semibold))
+                    Text("Now create your first machine.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Button {
+                open(CodexRemoteApp.newMachineWindowID)
+            } label: {
+                Text("Create a Machine…").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+        }
+    }
+
+    private func connect(_ kind: ProviderKind) {
+        state.connecting = kind
+        open(CodexRemoteApp.connectWindowID)
     }
 
     // MARK: - Action bar (the control layer)
 
     private var actionBar: some View {
         HStack(spacing: Theme.Space.tight) {
-            Button {
-                open(CodexRemoteApp.newMachineWindowID)
-            } label: {
-                Label("New machine", systemImage: "plus")
-                    .font(.callout.weight(.medium))
-                    .padding(.horizontal, Theme.Space.normal)
-                    .padding(.vertical, Theme.Space.snug)
+            // The first-run panel already carries the next step; a second, disabled button for
+            // it only raises a question.
+            if !state.machines.isEmpty {
+                Button {
+                    open(CodexRemoteApp.newMachineWindowID)
+                } label: {
+                    Label("New Machine", systemImage: "plus")
+                        .font(.callout.weight(.medium))
+                        .padding(.horizontal, Theme.Space.normal)
+                        .padding(.vertical, Theme.Space.snug)
+                }
+                .buttonStyle(.plain)
+                .glassSurface(.capsule, interactive: true)
+                .help("Create a new remote machine")
             }
-            .buttonStyle(.plain)
-            .glassSurface(.capsule, interactive: true)
-            .disabled(state.accounts.isEmpty)
-            .help(state.accounts.isEmpty
-                  ? "Add a provider account first"
-                  : "Build a new remote Codex machine")
 
             Spacer()
 
@@ -237,9 +241,25 @@ struct MenuBarView: View {
                 NSApp.activate(ignoringOtherApps: true)
                 openSettings()
             }
-            IconButton(systemName: "power", help: "Quit Codex Remote, closing all tunnels") {
-                state.quit()
+            // Not a power symbol: beside a list of servers with power switches, that reads as
+            // turning machines off.
+            Menu {
+                Button("Check for Updates") { state.checkForUpdate() }
+                Button("Copy Setup Prompt for an Agent") { state.copySetupPrompt() }
+                Divider()
+                Button("Quit Codex Remote") { state.quit() }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 13))
+                    .frame(width: Theme.minimumHitTarget, height: Theme.minimumHitTarget)
+                    .contentShape(.rect)
             }
+            .menuStyle(.button)
+            .buttonStyle(.borderless)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("More")
+            .accessibilityLabel("More")
         }
         .padding(.horizontal, Theme.Space.roomy)
         .padding(.vertical, Theme.Space.normal)
@@ -267,11 +287,16 @@ struct RemovalConfirmation: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.normal) {
             Label {
-                Text(canDestroy
-                     ? "Remove \(machine.name)? This deletes the server too — everything on it goes with it. Keeping it means it carries on billing to your \(machine.spec.providerKind) account."
-                     : "Stop managing \(machine.name)? Codex Remote takes its Codex service off the machine and leaves the machine alone.")
-                    .font(.caption)
-                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: Theme.Space.hairline) {
+                    Text(canDestroy ? "Remove \(machine.name)?" : "Stop managing \(machine.name)?")
+                        .font(.callout.weight(.medium))
+                    Text(canDestroy
+                         ? "Deleting the server erases everything on it for good. Keeping it only takes it off this list; it goes on billing to your \(machine.spec.providerKind.title) account."
+                         : "Codex Remote takes its own services off the machine and leaves the rest alone.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             } icon: {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.red)
@@ -283,14 +308,14 @@ struct RemovalConfirmation: View {
                     .keyboardShortcut(.cancelAction)
                 Spacer()
                 if canDestroy {
-                    // Deleting is the default action, because the alternative leaves a
-                    // server running that no longer appears in this list and keeps billing.
-                    // Keeping it stays available, but it is the deliberate choice now.
-                    Button("Keep the server") { onChoice(false) }
+                    // Nothing here answers to Return: a stray keypress must not be able to
+                    // delete a server.
+                    Button("Keep Server") { onChoice(false) }
                         .controlSize(.small)
-                    Button("Delete server", role: .destructive) { onChoice(true) }
+                    Button("Delete Server", role: .destructive) { onChoice(true) }
                         .controlSize(.small)
-                        .keyboardShortcut(.defaultAction)
+                        .tint(.red)
+                        .buttonStyle(.borderedProminent)
                 } else {
                     Button("Remove", role: .destructive) { onChoice(false) }
                         .controlSize(.small)
@@ -398,5 +423,49 @@ struct UpdateNotice: View {
         case .installing: return "Installing…"
         case .relaunching: return "Restarting…"
         }
+    }
+}
+
+/// One cloud to choose, as a full-width or half-width button.
+private struct CloudButton: View {
+    let descriptor: ProviderDescriptor
+    var note: String?
+    let action: () -> Void
+    @State private var hovering = false
+
+    private var name: String {
+        descriptor.kind == .existingHost ? "My own server" : descriptor.displayName
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: Theme.Space.normal) {
+                ProviderLogo(kind: descriptor.kind)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(name)
+                        .font(.callout.weight(.medium))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                    if let note {
+                        Text(note).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 0)
+                if note != nil {
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(Theme.Space.normal)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.quaternary.opacity(hovering ? 0.9 : 0.45),
+                        in: RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(descriptor.blurb)
+        .accessibilityLabel("Connect \(name)" + (note.map { ". \($0)" } ?? ""))
     }
 }

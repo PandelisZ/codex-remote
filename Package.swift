@@ -16,7 +16,10 @@ let package = Package(
         .target(
             name: "CodexRemoteKit",
             path: "Sources/CodexRemoteKit",
-            swiftSettings: [.swiftLanguageMode(.v5)]
+            // Embedded rather than copied: the CLI is a single file with nowhere to keep it.
+            // It is a link to site/registry.json, which `provider build` writes.
+            resources: [.embedInCode("Resources/registry.json")],
+            swiftSettings: [.swiftLanguageMode(.v5), .enableUpcomingFeature("BareSlashRegexLiterals")]
         ),
         .executableTarget(
             name: "CodexRemoteApp",

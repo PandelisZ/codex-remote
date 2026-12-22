@@ -19,6 +19,8 @@ final class AppState: ObservableObject {
     /// The machine the sign-in window is for. It is a window rather than a sheet because
     /// signing in means leaving for a browser and coming back, and a menu bar popover —
     /// along with anything presented from it — closes as soon as focus moves.
+    /// The cloud whose connect window was asked for from the first-run panel.
+    @Published var connecting: ProviderKind?
     @Published var claudeSignInTarget: Machine?
     @Published var codexPairingTarget: Machine?
     /// Bumped on each copy so the button can acknowledge it.
@@ -40,6 +42,8 @@ final class AppState: ObservableObject {
     }
 
     let manager = MachineManager()
+    /// Where agents' MCP calls arrive, so they act on this process's machine list.
+    private lazy var controlServer = ControlServer(manager: manager)
     private var observerToken: UUID?
     private var logToken: UUID?
 
@@ -48,6 +52,10 @@ final class AppState: ObservableObject {
         if ScreenshotFixtures.enabled {
             accounts = ScreenshotFixtures.accounts
             machines = ScreenshotFixtures.machines
+            provisioningIDs = ScreenshotFixtures.provisioningIDs
+            if let id = provisioningIDs.first { lastProgress[id] = "Installing the Codex CLI" }
+            if ScreenshotFixtures.mode == "claude-signin" { claudeSignInTarget = machines.first }
+            if ScreenshotFixtures.mode == "pairing" { codexPairingTarget = machines.first }
             return
         }
         refresh()
@@ -62,10 +70,13 @@ final class AppState: ObservableObject {
             }
         }
         activity = Log.shared.recent(limit: 200)
-        if !manager.start(as: "Codex Remote menu bar app"), let holder = manager.runtimeOwner {
+        if manager.start(as: "Codex Remote menu bar app") {
+            controlServer.start()
+        } else if let holder = manager.runtimeOwner {
             banner = Banner(kind: .warning,
                             message: "\(holder.name) (pid \(holder.pid)) is already managing the tunnels, so this window is read-only. Quit that first.")
         }
+        Task { await loadProviderRegistry() }
     }
 
     private func handle(_ event: MachineManager.Event) {
@@ -87,7 +98,10 @@ final class AppState: ObservableObject {
     // MARK: - Claude Code sign-in
 
     func beginCodexPairing(_ machine: Machine) async throws -> CodexRemoteControl.PairingCode {
-        try await manager.beginCodexPairing(machine.id)
+        if ScreenshotFixtures.enabled {
+            return .init(manualCode: "WXYZ-1234", environmentID: nil, expiresAt: Date().addingTimeInterval(540))
+        }
+        return try await manager.beginCodexPairing(machine.id)
     }
 
     func refreshCodexPairing(_ machine: Machine) async throws -> CodexRemoteControl.PairingCode {
@@ -95,7 +109,8 @@ final class AppState: ObservableObject {
     }
 
     func beginClaudeSignIn(_ machine: Machine) async throws -> ClaudeLogin.Pending {
-        try await manager.beginClaudeSignIn(machine.id)
+        if ScreenshotFixtures.enabled { return .init(authorizeURL: URL(string: "https://claude.ai")!, fifoPath: "", logPath: "") }
+        return try await manager.beginClaudeSignIn(machine.id)
     }
 
     func completeClaudeSignIn(_ machine: Machine, code: String) async throws {
@@ -184,12 +199,9 @@ final class AppState: ObservableObject {
 
     // MARK: - Actions
 
-    func createMachine(_ spec: MachineSpec) {
-        do {
-            _ = try manager.createMachine(spec: spec)
-        } catch {
-            banner = Banner(kind: .error, message: error.localizedDescription)
-        }
+    /// Failure comes back rather than going to the banner, so the form can stay open and say so.
+    func createMachine(_ spec: MachineSpec) -> Result<UUID, Error> {
+        Result { try manager.createMachine(spec: spec).id }
     }
 
     func repair(_ machine: Machine) { manager.repair(machine.id) }
@@ -230,8 +242,24 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// Runs a provider's browser sign-in. Returns nil on success, or what went wrong; a
+    /// sign-in the user cancelled from here is neither, and comes back as an empty string.
+    func signIn(kind: ProviderKind, label: String, renewing: UUID? = nil) async -> String? {
+        do {
+            _ = try await manager.signIn(kind: kind, label: label, renewing: renewing) { url in
+                Task { @MainActor in NSWorkspace.shared.open(url) }
+            }
+            NSApp.activate()
+            return nil
+        } catch {
+            if Task.isCancelled || error is CancellationError { return "" }
+            NSApp.activate()
+            return error.localizedDescription
+        }
+    }
+
     func removeAccount(_ account: ProviderAccount) {
-        do { try manager.removeAccount(id: account.id) }
+        do { _ = try manager.removeAccount(id: account.id) }
         catch { banner = Banner(kind: .error, message: error.localizedDescription) }
     }
 
@@ -292,6 +320,14 @@ final class AppState: ObservableObject {
 
     /// `quietly` is the launch check: it reports an update but never an error, because a
     /// laptop that opened on a plane should not greet you with a failed network call.
+    /// Picks up clouds published since this build, or in the user's own registry.
+    func loadProviderRegistry(force: Bool = false) async {
+        guard !ScreenshotFixtures.enabled, let url = URL(string: settings.providerRegistryURL),
+              let loaded = await RemoteProviderRegistry.shared.load(from: url, force: force) else { return }
+        ProviderRegistry.shared.add(loaded.document)
+        objectWillChange.send()
+    }
+
     func checkForUpdate(quietly: Bool = false) {
         guard !isCheckingForUpdate else { return }
         isCheckingForUpdate = true
@@ -397,6 +433,7 @@ final class AppState: ObservableObject {
     }
 
     func quit() {
+        controlServer.stop()
         manager.shutdown()
         NSApplication.shared.terminate(nil)
     }

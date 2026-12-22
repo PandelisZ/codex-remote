@@ -6,12 +6,12 @@ import Foundation
 /// non-JSON line into the stream and the client drops the connection — so every diagnostic
 /// here goes to stderr.
 public struct MCPTransport {
-    private let server: MCPServer
+    private let router: MCPRouter
     private let name: String
     private let version: String
 
-    public init(server: MCPServer, name: String = "codex-remote", version: String = CodexRemoteVersion.current) {
-        self.server = server
+    public init(router: MCPRouter = MCPRouter(), name: String = "codex-remote", version: String = CodexRemoteVersion.current) {
+        self.router = router
         self.name = name
         self.version = version
     }
@@ -58,7 +58,7 @@ public struct MCPTransport {
             case "tools/call":
                 let toolName = params["name"] as? String ?? ""
                 let arguments = params["arguments"] as? [String: Any] ?? [:]
-                let outcome = await server.call(toolName, arguments: arguments)
+                let outcome = await router.call(toolName, arguments: arguments)
                 // A failed tool is reported through isError, not a JSON-RPC error: the
                 // agent is meant to read it and adjust, not treat it as a broken server.
                 reply(id: id, result: [
@@ -74,6 +74,7 @@ public struct MCPTransport {
             }
         }
         log("Client disconnected.")
+        await router.drain()
     }
 
     // MARK: - Framing

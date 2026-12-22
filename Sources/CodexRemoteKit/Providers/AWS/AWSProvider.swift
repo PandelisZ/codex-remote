@@ -37,37 +37,6 @@ public struct AWSProvider: ComputeProvider {
                            sessionToken: sessionToken, region: region, session: session)
     }
 
-    public static let descriptor = ProviderDescriptor(
-        kind: .aws,
-        displayName: "Amazon EC2",
-        blurb: "EC2 instances in your default VPC. Needs an IAM access key with EC2 permissions.",
-        credentialFields: [
-            CredentialField(key: "accessKeyID", label: "Access key ID",
-                            help: "IAM user or role access key, e.g. AKIA…",
-                            style: .secret, environmentVariable: "AWS_ACCESS_KEY_ID"),
-            CredentialField(key: "secretAccessKey", label: "Secret access key",
-                            help: "The matching secret.",
-                            style: .secret, environmentVariable: "AWS_SECRET_ACCESS_KEY"),
-            CredentialField(key: "sessionToken", label: "Session token",
-                            help: "Only for temporary STS credentials. Leave blank for a long-lived IAM key.",
-                            style: .secret, environmentVariable: "AWS_SESSION_TOKEN", isOptional: true),
-            CredentialField(key: "region", label: "Default region",
-                            help: "e.g. us-east-1. Machines are created here unless you pick another region.",
-                            style: .plain, environmentVariable: "AWS_REGION"),
-        ],
-        tokenHelpURL: "https://console.aws.amazon.com/iam/home#/security_credentials",
-        make: { account, secrets in
-            guard let key = secrets["accessKeyID"], let secret = secrets["secretAccessKey"] else {
-                throw ProviderError.missingCredential(field: "Access key", provider: "Amazon EC2")
-            }
-            let region = account.plainFields["region"]
-                ?? ProcessInfo.processInfo.environment["AWS_REGION"]
-                ?? "us-east-1"
-            return AWSProvider(accessKeyID: key.raw, secretAccessKey: secret,
-                               sessionToken: secrets["sessionToken"]?.raw, region: region)
-        }
-    )
-
     // MARK: - Protocol
 
     public func verify() async throws -> ProviderIdentity {

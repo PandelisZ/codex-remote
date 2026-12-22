@@ -1,117 +1,723 @@
 {
-  "formatVersion": 1,
-  "name": "Codex Remote providers",
-  "homepage": "https://github.com/PandelisZ/codex-remote",
-  "updated": "2026-09-27",
-  "providers": [
+  "formatVersion" : 1,
+  "homepage" : "https://github.com/PandelisZ/codex-remote",
+  "name" : "Codex Remote providers",
+  "providers" : [
     {
-      "id": "hetzner",
-      "displayName": "Hetzner Cloud",
-      "blurb": "Cheap, fast servers in Europe, the US and Singapore.",
-      "tokenHelpURL": "https://docs.hetzner.com/cloud/api/getting-started/generating-api-token/",
-      "sshUser": "root",
-      "managesSSHKey": true,
-      "supportsPause": true,
-      "provider": {
-        "source": "hetznercloud/hcloud",
-        "version": "~> 1.48"
-      },
-      "credentials": [
+      "blurb" : "EC2 instances in your default VPC. Needs an IAM access key with EC2 permissions.",
+      "credentials" : [
         {
-          "key": "token",
-          "label": "API token",
-          "secret": true,
-          "environmentVariable": "HCLOUD_TOKEN",
-          "help": "Hetzner Cloud console \u2192 Security \u2192 API tokens, with Read & Write."
+          "environmentVariable" : "AWS_ACCESS_KEY_ID",
+          "help" : "IAM user or role access key, e.g. AKIA…",
+          "key" : "accessKeyID",
+          "label" : "Access key ID",
+          "optional" : false,
+          "secret" : true
+        },
+        {
+          "environmentVariable" : "AWS_SECRET_ACCESS_KEY",
+          "help" : "The matching secret.",
+          "key" : "secretAccessKey",
+          "label" : "Secret access key",
+          "optional" : false,
+          "secret" : true
+        },
+        {
+          "environmentVariable" : "AWS_SESSION_TOKEN",
+          "help" : "Only for temporary STS credentials. Leave blank for a long-lived IAM key.",
+          "key" : "sessionToken",
+          "label" : "Session token",
+          "optional" : true,
+          "secret" : true
+        },
+        {
+          "environmentVariable" : "AWS_REGION",
+          "help" : "e.g. eu-central-1. Machines are created here unless you pick another region.",
+          "key" : "region",
+          "label" : "Default region",
+          "optional" : false,
+          "secret" : false
         }
       ],
-      "environment": {
-        "HCLOUD_TOKEN": "{{secret.token}}"
+      "displayName" : "Amazon EC2",
+      "environment" : {
+        "AWS_ACCESS_KEY_ID" : "{{secret.accessKeyID}}",
+        "AWS_REGION" : "{{field.region}}",
+        "AWS_SECRET_ACCESS_KEY" : "{{secret.secretAccessKey}}",
+        "AWS_SESSION_TOKEN" : "{{secret.sessionToken}}"
       },
-      "machineHCL": "resource \"hcloud_ssh_key\" \"key\" {\n  name       = \"codex-remote-${var.name}\"\n  public_key = var.ssh_public_key\n}\n\nresource \"hcloud_server\" \"machine\" {\n  name        = var.name\n  server_type = var.size\n  image       = var.image\n  location    = var.region\n  ssh_keys    = [hcloud_ssh_key.key.id]\n  user_data   = var.user_data\n  labels      = var.tags\n}\n\noutput \"instance_id\"   { value = tostring(hcloud_server.machine.id) }\noutput \"instance_name\" { value = hcloud_server.machine.name }\noutput \"public_ipv4\"   { value = hcloud_server.machine.ipv4_address }\noutput \"public_ipv6\"   { value = hcloud_server.machine.ipv6_address }\noutput \"private_ipv4\"  { value = \"\" }\noutput \"state\"         { value = hcloud_server.machine.status }\n",
-      "catalogHCL": "data \"hcloud_datacenters\" \"all\" {}\ndata \"hcloud_images\" \"all\" {\n  with_architecture = [\"x86\", \"arm\"]\n}\n\noutput \"datacenters\" { value = data.hcloud_datacenters.all.datacenters }\noutput \"images\"      { value = data.hcloud_images.all.images }\n",
-      "catalog": {
-        "regions": {
-          "output": "datacenters",
-          "id": "name",
-          "label": "description"
-        },
-        "images": {
-          "output": "images",
-          "id": "name",
-          "label": "description"
+      "fallback" : {
+        "defaultImage" : "",
+        "defaultRegion" : "eu-central-1",
+        "defaultSize" : "t3.medium",
+        "images" : [
+          {
+            "id" : "",
+            "label" : "Ubuntu 26.04 (latest Canonical AMI)"
+          }
+        ],
+        "regions" : [
+          {
+            "id" : "eu-central-1",
+            "label" : "Frankfurt"
+          },
+          {
+            "id" : "eu-west-1",
+            "label" : "Ireland"
+          },
+          {
+            "id" : "us-east-1",
+            "label" : "N. Virginia"
+          },
+          {
+            "id" : "us-west-2",
+            "label" : "Oregon"
+          }
+        ],
+        "sizes" : [
+          {
+            "diskGB" : 30,
+            "id" : "t3.small",
+            "label" : "t3.small",
+            "memoryGB" : 2,
+            "vcpus" : 2
+          },
+          {
+            "diskGB" : 30,
+            "id" : "t3.medium",
+            "label" : "t3.medium",
+            "memoryGB" : 4,
+            "vcpus" : 2
+          },
+          {
+            "diskGB" : 30,
+            "id" : "t3.large",
+            "label" : "t3.large",
+            "memoryGB" : 8,
+            "vcpus" : 2
+          },
+          {
+            "diskGB" : 30,
+            "id" : "t3.xlarge",
+            "label" : "t3.xlarge",
+            "memoryGB" : 16,
+            "vcpus" : 4
+          },
+          {
+            "diskGB" : 30,
+            "id" : "m7i.large",
+            "label" : "m7i.large",
+            "memoryGB" : 8,
+            "vcpus" : 2
+          },
+          {
+            "diskGB" : 30,
+            "id" : "m7i.xlarge",
+            "label" : "m7i.xlarge",
+            "memoryGB" : 16,
+            "vcpus" : 4
+          },
+          {
+            "diskGB" : 30,
+            "id" : "m7i.2xlarge",
+            "label" : "m7i.2xlarge",
+            "memoryGB" : 32,
+            "vcpus" : 8
+          },
+          {
+            "diskGB" : 30,
+            "id" : "c7i.2xlarge",
+            "label" : "c7i.2xlarge",
+            "memoryGB" : 16,
+            "vcpus" : 8
+          }
+        ]
+      },
+      "id" : "aws",
+      "logo" : {
+        "color" : "#232F3E",
+        "path" : "M6.763 10.036c0 .296.032.535.088.71.064.176.144.368.256.576.04.063.056.127.056.183 0 .08-.048.16-.152.24l-.503.335a.383.383 0 0 1-.208.072c-.08 0-.16-.04-.239-.112a2.47 2.47 0 0 1-.287-.375 6.18 6.18 0 0 1-.248-.471c-.622.734-1.405 1.101-2.347 1.101-.67 0-1.205-.191-1.596-.574-.391-.384-.59-.894-.59-1.533 0-.678.239-1.23.726-1.644.487-.415 1.133-.623 1.955-.623.272 0 .551.024.846.064.296.04.6.104.918.176v-.583c0-.607-.127-1.03-.375-1.277-.255-.248-.686-.367-1.3-.367-.28 0-.568.031-.863.103-.295.072-.583.16-.862.272a2.287 2.287 0 0 1-.28.104.488.488 0 0 1-.127.023c-.112 0-.168-.08-.168-.247v-.391c0-.128.016-.224.056-.28a.597.597 0 0 1 .224-.167c.279-.144.614-.264 1.005-.36a4.84 4.84 0 0 1 1.246-.151c.95 0 1.644.216 2.091.647.439.43.662 1.085.662 1.963v2.586zm-3.24 1.214c.263 0 .534-.048.822-.144.287-.096.543-.271.758-.51.128-.152.224-.32.272-.512.047-.191.08-.423.08-.694v-.335a6.66 6.66 0 0 0-.735-.136 6.02 6.02 0 0 0-.75-.048c-.535 0-.926.104-1.19.32-.263.215-.39.518-.39.917 0 .375.095.655.295.846.191.2.47.296.838.296zm6.41.862c-.144 0-.24-.024-.304-.08-.064-.048-.12-.16-.168-.311L7.586 5.55a1.398 1.398 0 0 1-.072-.32c0-.128.064-.2.191-.2h.783c.151 0 .255.025.31.08.065.048.113.16.16.312l1.342 5.284 1.245-5.284c.04-.16.088-.264.151-.312a.549.549 0 0 1 .32-.08h.638c.152 0 .256.025.32.08.063.048.12.16.151.312l1.261 5.348 1.381-5.348c.048-.16.104-.264.16-.312a.52.52 0 0 1 .311-.08h.743c.127 0 .2.065.2.2 0 .04-.009.08-.017.128a1.137 1.137 0 0 1-.056.2l-1.923 6.17c-.048.16-.104.263-.168.311a.51.51 0 0 1-.303.08h-.687c-.151 0-.255-.024-.32-.08-.063-.056-.119-.16-.15-.32l-1.238-5.148-1.23 5.14c-.04.16-.087.264-.15.32-.065.056-.177.08-.32.08zm10.256.215c-.415 0-.83-.048-1.229-.143-.399-.096-.71-.2-.918-.32-.128-.071-.215-.151-.247-.223a.563.563 0 0 1-.048-.224v-.407c0-.167.064-.247.183-.247.048 0 .096.008.144.024.048.016.12.048.2.08.271.12.566.215.878.279.319.064.63.096.95.096.502 0 .894-.088 1.165-.264a.86.86 0 0 0 .415-.758.777.777 0 0 0-.215-.559c-.144-.151-.416-.287-.807-.415l-1.157-.36c-.583-.183-1.014-.454-1.277-.813a1.902 1.902 0 0 1-.4-1.158c0-.335.073-.63.216-.886.144-.255.335-.479.575-.654.24-.184.51-.32.83-.415.32-.096.655-.136 1.006-.136.175 0 .359.008.535.032.183.024.35.056.518.088.16.04.312.08.455.127.144.048.256.096.336.144a.69.69 0 0 1 .24.2.43.43 0 0 1 .071.263v.375c0 .168-.064.256-.184.256a.83.83 0 0 1-.303-.096 3.652 3.652 0 0 0-1.532-.311c-.455 0-.815.071-1.062.223-.248.152-.375.383-.375.71 0 .224.08.416.24.567.159.152.454.304.877.44l1.134.358c.574.184.99.44 1.237.767.247.327.367.702.367 1.117 0 .343-.072.655-.207.926-.144.272-.336.511-.583.703-.248.2-.543.343-.886.447-.36.111-.734.167-1.142.167zM21.698 16.207c-2.626 1.94-6.442 2.969-9.722 2.969-4.598 0-8.74-1.7-11.87-4.526-.247-.223-.024-.527.272-.351 3.384 1.963 7.559 3.153 11.877 3.153 2.914 0 6.114-.607 9.06-1.852.439-.2.814.287.383.607zM22.792 14.961c-.336-.43-2.22-.207-3.074-.103-.255.032-.295-.192-.063-.36 1.5-1.053 3.967-.75 4.254-.399.287.36-.08 2.826-1.485 4.007-.215.184-.423.088-.327-.151.32-.79 1.03-2.57.695-2.994z",
+        "viewBox" : "0 0 24 24"
+      },
+      "machineHCL" : "# A stock EC2 default security group has no inbound rules, so nothing could SSH in. This makes\n# one named codex-remote-ssh in the default VPC. Canonical's images log in as `ubuntu`.\n\ndata \"aws_vpc\" \"default\" {\n  default = true\n}\n\ndata \"aws_ami\" \"image\" {\n  count       = var.image == \"\" ? 1 : 0\n  most_recent = true\n  owners      = [\"099720109477\"] # Canonical\n  filter {\n    name   = \"name\"\n    values = [\"ubuntu/images/hvm-ssd*/ubuntu-*-26.04-amd64-server-*\"]\n  }\n}\n\nresource \"aws_key_pair\" \"machine\" {\n  key_name   = \"codex-remote-${var.name}\"\n  public_key = trimspace(var.ssh_public_key)\n  tags       = var.tags\n}\n\n# Shared across machines, hence the fixed name and the lifecycle guard.\nresource \"aws_security_group\" \"ssh\" {\n  name        = \"codex-remote-ssh\"\n  # ASCII only: EC2 rejects a GroupDescription with anything outside it.\n  description = \"Codex Remote - inbound SSH for managed Codex machines\"\n  vpc_id      = data.aws_vpc.default.id\n\n  ingress {\n    description = \"SSH\"\n    from_port   = 22\n    to_port     = 22\n    protocol    = \"tcp\"\n    cidr_blocks = [\"0.0.0.0/0\"]\n  }\n\n  egress {\n    from_port        = 0\n    to_port          = 0\n    protocol         = \"-1\"\n    cidr_blocks      = [\"0.0.0.0/0\"]\n    ipv6_cidr_blocks = [\"::/0\"]\n  }\n\n  lifecycle {\n    create_before_destroy = true\n  }\n}\n\nresource \"aws_instance\" \"machine\" {\n  ami                    = var.image == \"\" ? data.aws_ami.image[0].id : var.image\n  instance_type          = var.size\n  key_name               = aws_key_pair.machine.key_name\n  vpc_security_group_ids = [aws_security_group.ssh.id]\n  user_data              = var.user_data\n\n  root_block_device {\n    volume_size = 40\n    volume_type = \"gp3\"\n  }\n\n  tags = merge(var.tags, { Name = var.name })\n\n  lifecycle {\n    ignore_changes = [ami, user_data]\n  }\n}\n\noutput \"instance_id\"   { value = aws_instance.machine.id }\noutput \"instance_name\" { value = var.name }\noutput \"public_ipv4\"   { value = aws_instance.machine.public_ip }\noutput \"public_ipv6\"   { value = \"\" }\noutput \"private_ipv4\"  { value = aws_instance.machine.private_ip }\noutput \"state\"         { value = aws_instance.machine.instance_state }\noutput \"region\"        { value = var.region }\noutput \"size\"          { value = aws_instance.machine.instance_type }\noutput \"image\"         { value = aws_instance.machine.ami }",
+      "managesSSHKey" : true,
+      "provider" : {
+        "body" : "region = var.region",
+        "source" : "hashicorp/aws",
+        "version" : "~> 5.60"
+      },
+      "sshUser" : "ubuntu",
+      "tokenHelpURL" : "https://console.aws.amazon.com/iam/home#/security_credentials",
+      "type" : "opentofu",
+      "variables" : {
+
+      }
+    },
+    {
+      "blurb" : "Cloud sandboxes in Europe: full Ubuntu VMs, billed per second. Sign in with your boat account; there is no token to paste.",
+      "credentials" : [
+
+      ],
+      "displayName" : "boat",
+      "environment" : {
+
+      },
+      "id" : "boat",
+      "logo" : {
+        "color" : "#263FA9",
+        "path" : "M490.123 361.461C494.464 361.461 497.985 364.978 497.985 369.323V403.916C497.985 408.256 494.464 411.777 490.123 411.777H473.317C468.941 411.777 465.396 415.327 465.396 419.699V454.232C465.396 458.573 461.875 462.094 457.534 462.094H84.3579C83.1446 462.094 81.9773 461.511 81.2263 460.558C52.4607 424.054 51.9691 423.595 7.86426 411.777C3.67043 410.653 0 408.256 0 403.916V369.323C0 364.978 3.52235 361.461 7.86426 361.461H490.123ZM234.167 4.81756C238.589 -2.56834 249.679 -1.18229 252.148 7.06463L321.938 240.22L244.366 338.334H51.9617C44.2696 338.334 39.5154 329.947 43.4665 323.347L234.167 4.81756ZM453.056 132.260C451.192 124.166 440.791 121.826 435.640 128.341L282.295 322.292C277.163 328.784 281.786 338.334 290.063 338.334H488.080C494.445 338.334 499.157 332.414 497.728 326.210L453.056 132.260Z",
+        "viewBox" : "0 0 497.985 462.094"
+      },
+      "managesSSHKey" : true,
+      "sshUser" : "root",
+      "tokenHelpURL" : "https://docs.boat.dev/oauth-apps",
+      "type" : "custom",
+      "variables" : {
+
+      }
+    },
+    {
+      "blurb" : "Droplets across 14 regions. Needs a personal access token with write scope.",
+      "credentials" : [
+        {
+          "environmentVariable" : "DIGITALOCEAN_TOKEN",
+          "help" : "DigitalOcean → API → Tokens → Generate New Token, with Write scope.",
+          "key" : "token",
+          "label" : "Personal access token",
+          "optional" : false,
+          "secret" : true
         }
+      ],
+      "displayName" : "DigitalOcean",
+      "environment" : {
+        "DIGITALOCEAN_TOKEN" : "{{secret.token}}"
       },
-      "fallback": {
-        "regions": [
+      "fallback" : {
+        "defaultImage" : "ubuntu-26-04-x64",
+        "defaultRegion" : "nyc3",
+        "defaultSize" : "s-2vcpu-4gb",
+        "images" : [
           {
-            "id": "nbg1",
-            "label": "Nuremberg, DE"
+            "id" : "ubuntu-26-04-x64",
+            "label" : "Ubuntu 26.04"
           },
           {
-            "id": "fsn1",
-            "label": "Falkenstein, DE"
-          },
-          {
-            "id": "hel1",
-            "label": "Helsinki, FI"
-          },
-          {
-            "id": "ash",
-            "label": "Ashburn, VA, US"
-          },
-          {
-            "id": "hil",
-            "label": "Hillsboro, OR, US"
-          },
-          {
-            "id": "sin",
-            "label": "Singapore, SG"
+            "id" : "ubuntu-24-04-x64",
+            "label" : "Ubuntu 24.04 LTS"
           }
         ],
-        "sizes": [
+        "regions" : [
           {
-            "id": "cx23",
-            "label": "2 vCPU \u00b7 4 GB"
+            "id" : "nyc3",
+            "label" : "New York 3"
           },
           {
-            "id": "cx33",
-            "label": "4 vCPU \u00b7 8 GB"
+            "id" : "fra1",
+            "label" : "Frankfurt 1"
           },
           {
-            "id": "cx43",
-            "label": "8 vCPU \u00b7 16 GB"
+            "id" : "ams3",
+            "label" : "Amsterdam 3"
           },
           {
-            "id": "ccx13",
-            "label": "2 dedicated vCPU \u00b7 8 GB"
-          },
-          {
-            "id": "ccx23",
-            "label": "4 dedicated vCPU \u00b7 16 GB"
-          },
-          {
-            "id": "ccx33",
-            "label": "8 dedicated vCPU \u00b7 32 GB"
+            "id" : "sfo3",
+            "label" : "San Francisco 3"
           }
         ],
-        "images": [
+        "sizes" : [
           {
-            "id": "ubuntu-26.04",
-            "label": "Ubuntu 26.04"
+            "diskGB" : 80,
+            "id" : "s-2vcpu-4gb",
+            "label" : "Basic 2/4",
+            "memoryGB" : 4,
+            "monthlyPrice" : 24,
+            "vcpus" : 2
           },
           {
-            "id": "ubuntu-24.04",
-            "label": "Ubuntu 24.04"
+            "diskGB" : 160,
+            "id" : "s-4vcpu-8gb",
+            "label" : "Basic 4/8",
+            "memoryGB" : 8,
+            "monthlyPrice" : 48,
+            "vcpus" : 4
+          }
+        ]
+      },
+      "id" : "digitalocean",
+      "logo" : {
+        "color" : "#0080FF",
+        "path" : "M12.04 0C5.408-.02.005 5.37.005 11.992h4.638c0-4.923 4.882-8.731 10.064-6.855a6.95 6.95 0 014.147 4.148c1.889 5.177-1.924 10.055-6.84 10.064v-4.61H7.391v4.623h4.61V24c7.86 0 13.967-7.588 11.397-15.83-1.115-3.59-3.985-6.446-7.575-7.575A12.8 12.8 0 0012.039 0zM7.39 19.362H3.828v3.564H7.39zm-3.563 0v-2.978H.85v2.978z",
+        "viewBox" : "0 0 24 24"
+      },
+      "machineHCL" : "# DigitalOcean rejects a second upload of the same public key, so Codex Remote registers its\n# key through the API once and passes the id in. That is what `managesSSHKey: false` means.\n\nresource \"digitalocean_droplet\" \"machine\" {\n  name      = var.name\n  region    = var.region\n  size      = var.size\n  image     = var.image\n  ssh_keys  = var.ssh_key_ids\n  user_data = var.user_data\n  ipv6      = true\n  tags      = [for k, v in var.tags : replace(\"${k}-${v}\", \".\", \"-\")]\n\n  lifecycle {\n    ignore_changes = [image, user_data]\n  }\n}\n\noutput \"instance_id\"   { value = digitalocean_droplet.machine.id }\noutput \"instance_name\" { value = digitalocean_droplet.machine.name }\noutput \"public_ipv4\"   { value = digitalocean_droplet.machine.ipv4_address }\noutput \"public_ipv6\"   { value = digitalocean_droplet.machine.ipv6_address }\noutput \"private_ipv4\"  { value = digitalocean_droplet.machine.ipv4_address_private }\noutput \"state\"         { value = digitalocean_droplet.machine.status }\noutput \"region\"        { value = digitalocean_droplet.machine.region }\noutput \"size\"          { value = digitalocean_droplet.machine.size }\noutput \"image\"         { value = digitalocean_droplet.machine.image }",
+      "managesSSHKey" : false,
+      "provider" : {
+        "body" : "",
+        "source" : "digitalocean/digitalocean",
+        "version" : "~> 2.40"
+      },
+      "sshUser" : "root",
+      "tokenHelpURL" : "https://cloud.digitalocean.com/account/api/tokens",
+      "type" : "opentofu",
+      "variables" : {
+
+      }
+    },
+    {
+      "blurb" : "A Linux box you already have. Codex Remote installs Codex on it and wires it up, but never creates or deletes anything.",
+      "credentials" : [
+        {
+          "help" : "Hostname or IP Codex Remote should SSH to, e.g. 203.0.113.10 or build-box.example.com.",
+          "key" : "address",
+          "label" : "Host",
+          "optional" : false,
+          "secret" : false
+        },
+        {
+          "help" : "SSH user with sudo-free root, or root itself. Defaults to root.",
+          "key" : "user",
+          "label" : "Login user",
+          "optional" : true,
+          "secret" : false
+        },
+        {
+          "help" : "Defaults to 22.",
+          "key" : "port",
+          "label" : "SSH port",
+          "optional" : true,
+          "secret" : false
+        },
+        {
+          "help" : "Path to the key that already authorises you on that host, e.g. ~/.ssh/id_ed25519. Leave blank to use Codex Remote's own key (you must install its public key yourself).",
+          "key" : "privateKeyPath",
+          "label" : "Private key",
+          "optional" : true,
+          "secret" : false
+        }
+      ],
+      "displayName" : "Existing machine (SSH)",
+      "environment" : {
+
+      },
+      "id" : "existing-host",
+      "managesSSHKey" : true,
+      "sshUser" : "root",
+      "type" : "custom",
+      "variables" : {
+
+      }
+    },
+    {
+      "blurb" : "Cheap EU/US cloud servers. Needs a project API token with Read & Write.",
+      "credentials" : [
+        {
+          "environmentVariable" : "HCLOUD_TOKEN",
+          "help" : "Hetzner Cloud Console → your project → Security → API tokens → Generate, with Read & Write.",
+          "key" : "token",
+          "label" : "API token",
+          "optional" : false,
+          "secret" : true
+        }
+      ],
+      "displayName" : "Hetzner Cloud",
+      "environment" : {
+        "HCLOUD_TOKEN" : "{{secret.token}}"
+      },
+      "fallback" : {
+        "defaultImage" : "ubuntu-26.04",
+        "defaultRegion" : "nbg1",
+        "defaultSize" : "cx23",
+        "images" : [
+          {
+            "id" : "ubuntu-26.04",
+            "label" : "Ubuntu 26.04"
           },
           {
-            "id": "debian-13",
-            "label": "Debian 13"
+            "id" : "ubuntu-24.04",
+            "label" : "Ubuntu 24.04 LTS"
           }
         ],
-        "defaultRegion": "nbg1",
-        "defaultSize": "cx23",
-        "defaultImage": "ubuntu-26.04"
+        "regions" : [
+          {
+            "country" : "DE",
+            "id" : "nbg1",
+            "label" : "Nuremberg"
+          },
+          {
+            "country" : "DE",
+            "id" : "fsn1",
+            "label" : "Falkenstein"
+          },
+          {
+            "country" : "FI",
+            "id" : "hel1",
+            "label" : "Helsinki"
+          },
+          {
+            "country" : "US",
+            "id" : "ash",
+            "label" : "Ashburn, VA"
+          },
+          {
+            "country" : "US",
+            "id" : "hil",
+            "label" : "Hillsboro, OR"
+          }
+        ],
+        "sizes" : [
+          {
+            "currency" : "EUR",
+            "diskGB" : 40,
+            "id" : "cx23",
+            "label" : "CX23",
+            "memoryGB" : 4,
+            "monthlyPrice" : 6.59,
+            "vcpus" : 2
+          },
+          {
+            "currency" : "EUR",
+            "diskGB" : 80,
+            "id" : "cx33",
+            "label" : "CX33",
+            "memoryGB" : 8,
+            "monthlyPrice" : 10.19,
+            "vcpus" : 4
+          },
+          {
+            "currency" : "EUR",
+            "diskGB" : 80,
+            "id" : "ccx13",
+            "label" : "CCX13 (dedicated)",
+            "memoryGB" : 8,
+            "monthlyPrice" : 51.59,
+            "vcpus" : 2
+          }
+        ]
+      },
+      "id" : "hetzner",
+      "logo" : {
+        "color" : "#D50C2D",
+        "path" : "M0 0v24h24V0H0zm4.602 4.025h2.244c.509 0 .716.215.716.717v5.64h8.883v-5.64c0-.509.215-.717.717-.717h2.229c.5 0 .71.23.724.717v14.516c0 .509-.215.717-.717.717h-2.23c-.51 0-.717-.215-.717-.717v-5.735H7.562v5.735c0 .516-.215.717-.716.717H4.602c-.51 0-.717-.208-.717-.717V4.742c0-.509.207-.717.717-.717z",
+        "viewBox" : "0 0 24 24"
+      },
+      "machineHCL" : "# Hetzner rejects a second upload of the same public key, so Codex Remote registers its key\n# through the API once and passes the id in. That is what `managesSSHKey: false` means.\n\nresource \"hcloud_server\" \"machine\" {\n  name        = var.name\n  server_type = var.size\n  image       = var.image\n  location    = var.region\n  ssh_keys    = var.ssh_key_ids\n  user_data   = var.user_data\n  labels      = var.tags\n\n  public_net {\n    ipv4_enabled = true\n    ipv6_enabled = true\n  }\n\n  lifecycle {\n    # The image is only the starting point; Codex Remote configures the machine over SSH\n    # afterwards. Reacting to an image change would destroy and rebuild it.\n    ignore_changes = [image, user_data]\n  }\n}\n\noutput \"instance_id\"   { value = hcloud_server.machine.id }\noutput \"instance_name\" { value = hcloud_server.machine.name }\noutput \"public_ipv4\"   { value = hcloud_server.machine.ipv4_address }\noutput \"public_ipv6\"   { value = hcloud_server.machine.ipv6_address }\noutput \"private_ipv4\"  { value = \"\" }\noutput \"state\"         { value = hcloud_server.machine.status }\noutput \"region\"        { value = hcloud_server.machine.location }\noutput \"size\"          { value = hcloud_server.machine.server_type }\noutput \"image\"         { value = hcloud_server.machine.image }",
+      "managesSSHKey" : false,
+      "provider" : {
+        "body" : "",
+        "source" : "hetznercloud/hcloud",
+        "version" : "~> 1.48"
+      },
+      "sshUser" : "root",
+      "tokenHelpURL" : "https://console.hetzner.cloud/",
+      "type" : "opentofu",
+      "variables" : {
+
+      }
+    },
+    {
+      "blurb" : "Akamai Linode instances in 25+ regions. Needs a personal access token with Linodes read/write.",
+      "catalogHCL" : "# Fills the New Machine form from the live account. Reads only; creates nothing.\n\ndata \"linode_regions\" \"all\" {}\ndata \"linode_instance_types\" \"all\" {}\n\noutput \"regions\" {\n  value = [for r in data.linode_regions.all.regions : {\n    id      = r.id\n    label   = r.id\n    country = r.country\n  }]\n}\n\n# Linode reports memory and disk in megabytes.\noutput \"sizes\" {\n  value = [for t in data.linode_instance_types.all.types : {\n    id            = t.id\n    label         = t.label\n    vcpus         = t.vcpus\n    memory_gb     = t.memory / 1024\n    disk_gb       = floor(t.disk / 1024)\n    monthly_price = try(tolist(t.price)[0].monthly, null)\n  }]\n}",
+      "credentials" : [
+        {
+          "environmentVariable" : "LINODE_TOKEN",
+          "help" : "Linode Cloud Manager → API Tokens → Create a Personal Access Token, with Linodes read/write.",
+          "key" : "token",
+          "label" : "Personal access token",
+          "optional" : false,
+          "secret" : true
+        }
+      ],
+      "displayName" : "Linode",
+      "environment" : {
+        "LINODE_TOKEN" : "{{secret.token}}"
+      },
+      "fallback" : {
+        "defaultImage" : "linode/ubuntu26.04",
+        "defaultRegion" : "eu-central",
+        "defaultSize" : "g6-standard-2",
+        "images" : [
+          {
+            "id" : "linode/ubuntu26.04",
+            "label" : "Ubuntu 26.04"
+          }
+        ],
+        "regions" : [
+          {
+            "country" : "DE",
+            "id" : "eu-central",
+            "label" : "Frankfurt"
+          },
+          {
+            "country" : "US",
+            "id" : "us-east",
+            "label" : "Newark, NJ"
+          },
+          {
+            "country" : "SG",
+            "id" : "ap-south",
+            "label" : "Singapore"
+          }
+        ],
+        "sizes" : [
+          {
+            "diskGB" : 80,
+            "id" : "g6-standard-2",
+            "label" : "Linode 4GB",
+            "memoryGB" : 4,
+            "monthlyPrice" : 24,
+            "vcpus" : 2
+          },
+          {
+            "diskGB" : 160,
+            "id" : "g6-standard-4",
+            "label" : "Linode 8GB",
+            "memoryGB" : 8,
+            "monthlyPrice" : 48,
+            "vcpus" : 4
+          }
+        ]
+      },
+      "id" : "linode",
+      "logo" : {
+        "color" : "#00A95C",
+        "path" : "M22.006 10.684a.15.15 0 0 0-.07-.15l-3.261-1.821a.14.14 0 0 0-.14 0l-2.771 1.69a.17.17 0 0 0-.07.13v1.451l-1.13-.74a.14.14 0 0 0-.15 0l-1.62 1-.071-1.64a.19.19 0 0 0-.07-.12l-1.65-1.09 1.51-.781a.16.16 0 0 0 .08-.14l-.27-6.272a.16.16 0 0 0-.08-.13L8 0h-.1L2.08 1.81A.16.16 0 0 0 2 2l1.27 6.233a.22.22 0 0 0 0 .08l1.83 1.38-1.26.6a.16.16 0 0 0-.08.17l1 4.702a.18.18 0 0 0 0 .07L6 16.375l-.8.49a.15.15 0 0 0-.06.16l.75 3.642a.11.11 0 0 0 0 .07l3.002 3.221a.14.14 0 0 0 .2 0l3.921-3.121a.16.16 0 0 0 .06-.12l-.07-2.12 1.32 1.1a.14.14 0 0 0 .18 0l3.142-2.511a.24.24 0 0 0 .06-.11l.09-1.57 1 .67a.14.14 0 0 0 .17 0l2.571-2.001a.14.14 0 0 0 .05-.1zm-9.623.15l.07 1.57.12 2.781-4.231 2.871-.66-4.532zm-.35-8.423l.25 5.912-5.002 2.59-.9-6.321zM3.54 8.123L2.33 2.26l3.74 2.32.931 6.203-1.58-1.2zM5 15.055l-.88-4.261 3.281 2.74.6 4.382-1.68-1.62zm1.14 5.512l-.65-3.141 2.892 2.85.47 3.162zm3.002 3l-.49-3.33 4.001-2.871.14 3.28zm3.861-5.36v-1.081a.16.16 0 0 0-.05-.11l-1.13-.92 1-.7a.14.14 0 0 0 .06-.12v-.261l1.39 1.06v3.211zm4.442-1.201l-2.861 2.28v-3.22l3.07-2.201zm1.29-1.21l-.9-.631.09-1.59a.11.11 0 0 0 0-.06.1.1 0 0 0 0-.05l-1.93-1.27v-1.391l3 1.89zm2.55-1.861l-2.28 1.81.26-3.06 2.431-1.681z",
+        "viewBox" : "0 0 24 24"
+      },
+      "machineHCL" : "# Linode insists on a root password when deploying from an image. A random one is made for each\n# machine and never kept: the SSH key is what gets you in, and setup turns passwords off.\n\nvariable \"root_password\" {\n  type      = string\n  sensitive = true\n}\n\nresource \"linode_instance\" \"machine\" {\n  label           = replace(var.name, \"/[^A-Za-z0-9-_]/\", \"-\")\n  region          = var.region\n  type            = var.size\n  image           = var.image\n  authorized_keys = [trimspace(var.ssh_public_key)]\n  root_pass       = var.root_password\n  tags            = [for k, v in var.tags : \"${k}:${v}\"]\n\n  metadata {\n    user_data = base64encode(var.user_data)\n  }\n\n  lifecycle {\n    ignore_changes = [image, metadata, root_pass]\n  }\n}\n\noutput \"instance_id\"   { value = linode_instance.machine.id }\noutput \"instance_name\" { value = linode_instance.machine.label }\noutput \"public_ipv4\"   { value = linode_instance.machine.ip_address }\noutput \"public_ipv6\"   { value = split(\"/\", linode_instance.machine.ipv6)[0] }\noutput \"private_ipv4\"  { value = \"\" }\noutput \"state\"         { value = linode_instance.machine.status }\noutput \"region\"        { value = linode_instance.machine.region }\noutput \"size\"          { value = linode_instance.machine.type }\noutput \"image\"         { value = linode_instance.machine.image }",
+      "managesSSHKey" : true,
+      "provider" : {
+        "body" : "",
+        "source" : "linode/linode",
+        "version" : "~> 2.13"
+      },
+      "sshUser" : "root",
+      "tokenHelpURL" : "https://cloud.linode.com/profile/tokens",
+      "type" : "opentofu",
+      "variables" : {
+        "root_password" : "Rm-{{random}}"
+      }
+    },
+    {
+      "blurb" : "Scaleway instances in Paris, Amsterdam and Warsaw. Needs an API key and the project id.",
+      "credentials" : [
+        {
+          "environmentVariable" : "SCW_ACCESS_KEY",
+          "help" : "Scaleway console → IAM → API keys. Looks like SCWXXXXXXXXXXXXXXXXX.",
+          "key" : "accessKey",
+          "label" : "Access key",
+          "optional" : false,
+          "secret" : true
+        },
+        {
+          "environmentVariable" : "SCW_SECRET_KEY",
+          "help" : "The matching secret, shown once when the key is created.",
+          "key" : "secretKey",
+          "label" : "Secret key",
+          "optional" : false,
+          "secret" : true
+        },
+        {
+          "environmentVariable" : "SCW_DEFAULT_PROJECT_ID",
+          "help" : "Scaleway console → Project settings → Project ID.",
+          "key" : "projectID",
+          "label" : "Project ID",
+          "optional" : false,
+          "secret" : false
+        }
+      ],
+      "displayName" : "Scaleway",
+      "environment" : {
+        "SCW_ACCESS_KEY" : "{{secret.accessKey}}",
+        "SCW_DEFAULT_ORGANIZATION_ID" : "{{field.projectID}}",
+        "SCW_DEFAULT_PROJECT_ID" : "{{field.projectID}}",
+        "SCW_SECRET_KEY" : "{{secret.secretKey}}"
+      },
+      "fallback" : {
+        "defaultImage" : "ubuntu_resolute",
+        "defaultRegion" : "fr-par-1",
+        "defaultSize" : "DEV1-M",
+        "images" : [
+          {
+            "id" : "ubuntu_resolute",
+            "label" : "Ubuntu 26.04"
+          }
+        ],
+        "regions" : [
+          {
+            "country" : "FR",
+            "id" : "fr-par-1",
+            "label" : "Paris 1"
+          },
+          {
+            "country" : "FR",
+            "id" : "fr-par-2",
+            "label" : "Paris 2"
+          },
+          {
+            "country" : "NL",
+            "id" : "nl-ams-1",
+            "label" : "Amsterdam 1"
+          },
+          {
+            "country" : "PL",
+            "id" : "pl-waw-1",
+            "label" : "Warsaw 1"
+          }
+        ],
+        "sizes" : [
+          {
+            "currency" : "EUR",
+            "diskGB" : 40,
+            "id" : "DEV1-M",
+            "label" : "DEV1-M",
+            "memoryGB" : 4,
+            "monthlyPrice" : 16.43,
+            "vcpus" : 3
+          },
+          {
+            "currency" : "EUR",
+            "diskGB" : 80,
+            "id" : "DEV1-L",
+            "label" : "DEV1-L",
+            "memoryGB" : 8,
+            "monthlyPrice" : 32.85,
+            "vcpus" : 4
+          },
+          {
+            "currency" : "EUR",
+            "diskGB" : 0,
+            "id" : "PRO2-S",
+            "label" : "PRO2-S",
+            "memoryGB" : 16,
+            "monthlyPrice" : 54.75,
+            "vcpus" : 4
+          }
+        ]
+      },
+      "id" : "scaleway",
+      "logo" : {
+        "color" : "#4F0599",
+        "path" : "M16.605 11.11v5.72a1.77 1.77 0 01-1.54 1.69h-4a1.43 1.43 0 01-1.31-1.22 1.09 1.09 0 010-.18 1.37 1.37 0 011.37-1.36h1.74a1 1 0 001-1v-3.62a1.4 1.4 0 011.18-1.39h.17a1.37 1.37 0 011.39 1.36zm-6.46 1.74V9.26a1 1 0 011-1h1.85a1.37 1.37 0 001.37-1.37 1 1 0 000-.17 1.45 1.45 0 00-1.41-1.2h-3.96a1.81 1.81 0 00-1.58 1.66v5.7a1.37 1.37 0 001.37 1.37h.21a1.4 1.4 0 001.15-1.4zm12-4.29V20a4.53 4.53 0 01-4.15 4h-7.58a8.57 8.57 0 01-8.56-8.57V4.54A4.54 4.54 0 016.395 0h7.18a8.56 8.56 0 018.56 8.56zm-2.74 0a5.83 5.83 0 00-5.82-5.82h-7.19a1.79 1.79 0 00-1.8 1.8v10.89a5.83 5.83 0 005.82 5.8h7.44a1.79 1.79 0 001.54-1.48z",
+        "viewBox" : "0 0 24 24"
+      },
+      "machineHCL" : "# Scaleway keys are account-wide and picked up at boot, so nothing refers to this one by name.\n\nresource \"scaleway_iam_ssh_key\" \"machine\" {\n  name       = \"codex-remote-${var.name}\"\n  public_key = trimspace(var.ssh_public_key)\n}\n\n# A Scaleway instance has no public address unless one is attached, so reserve it\n# explicitly rather than relying on a dynamic one that can change on reboot.\nresource \"scaleway_instance_ip\" \"machine\" {\n  zone = var.region\n}\n\nresource \"scaleway_instance_server\" \"machine\" {\n  name  = var.name\n  type  = var.size\n  image = var.image\n  zone  = var.region\n  ip_id = scaleway_instance_ip.machine.id\n  tags  = [for k, v in var.tags : \"${k}-${v}\"]\n\n  user_data = {\n    cloud-init = var.user_data\n  }\n\n  # The key has to exist before the server boots, or cloud-init installs nothing.\n  depends_on = [scaleway_iam_ssh_key.machine]\n\n  lifecycle {\n    ignore_changes = [image, user_data]\n  }\n}\n\noutput \"instance_id\"   { value = scaleway_instance_server.machine.id }\noutput \"instance_name\" { value = scaleway_instance_server.machine.name }\noutput \"public_ipv4\"   { value = scaleway_instance_ip.machine.address }\noutput \"public_ipv6\" {\n  value = try([for ip in scaleway_instance_server.machine.public_ips :\n               ip.address if ip.family == \"inet6\"][0], \"\")\n}\noutput \"private_ipv4\" {\n  value = try(scaleway_instance_server.machine.private_ips[0].address, \"\")\n}\noutput \"state\"  { value = scaleway_instance_server.machine.state }\noutput \"region\" { value = scaleway_instance_server.machine.zone }\noutput \"size\"   { value = scaleway_instance_server.machine.type }\noutput \"image\"  { value = scaleway_instance_server.machine.image }",
+      "managesSSHKey" : true,
+      "provider" : {
+        "body" : "zone   = var.region\nregion = substr(var.region, 0, length(var.region) - 2)",
+        "source" : "scaleway/scaleway",
+        "version" : "~> 2.39"
+      },
+      "sshUser" : "root",
+      "tokenHelpURL" : "https://console.scaleway.com/iam/api-keys",
+      "type" : "opentofu",
+      "variables" : {
+
+      }
+    },
+    {
+      "blurb" : "Vultr cloud compute in 30+ locations. Needs an API key, with your IP allowed in Vultr's API settings.",
+      "credentials" : [
+        {
+          "environmentVariable" : "VULTR_API_KEY",
+          "help" : "Vultr → Account → API → Personal Access Token. Add your current IP to the access control list there, or calls are refused.",
+          "key" : "apiKey",
+          "label" : "API key",
+          "optional" : false,
+          "secret" : true
+        }
+      ],
+      "displayName" : "Vultr",
+      "environment" : {
+        "TF_VAR_vultr_api_key" : "{{secret.apiKey}}",
+        "VULTR_API_KEY" : "{{secret.apiKey}}"
+      },
+      "fallback" : {
+        "defaultImage" : "Ubuntu 26.04 x64",
+        "defaultRegion" : "fra",
+        "defaultSize" : "vc2-2c-4gb",
+        "images" : [
+          {
+            "id" : "Ubuntu 26.04 x64",
+            "label" : "Ubuntu 26.04 LTS"
+          }
+        ],
+        "regions" : [
+          {
+            "country" : "DE",
+            "id" : "fra",
+            "label" : "Frankfurt"
+          },
+          {
+            "country" : "NL",
+            "id" : "ams",
+            "label" : "Amsterdam"
+          },
+          {
+            "country" : "GB",
+            "id" : "lhr",
+            "label" : "London"
+          },
+          {
+            "country" : "US",
+            "id" : "ewr",
+            "label" : "New Jersey"
+          },
+          {
+            "country" : "US",
+            "id" : "sjc",
+            "label" : "Silicon Valley"
+          },
+          {
+            "country" : "JP",
+            "id" : "nrt",
+            "label" : "Tokyo"
+          }
+        ],
+        "sizes" : [
+          {
+            "diskGB" : 80,
+            "id" : "vc2-2c-4gb",
+            "label" : "Regular 2/4",
+            "memoryGB" : 4,
+            "monthlyPrice" : 20,
+            "vcpus" : 2
+          },
+          {
+            "diskGB" : 160,
+            "id" : "vc2-4c-8gb",
+            "label" : "Regular 4/8",
+            "memoryGB" : 8,
+            "monthlyPrice" : 40,
+            "vcpus" : 4
+          },
+          {
+            "diskGB" : 128,
+            "id" : "vhp-2c-4gb-amd",
+            "label" : "High Performance 2/4 AMD",
+            "memoryGB" : 4,
+            "monthlyPrice" : 24,
+            "vcpus" : 2
+          }
+        ]
+      },
+      "id" : "vultr",
+      "logo" : {
+        "color" : "#007BFC",
+        "path" : "M8.36 2.172A1.194 1.194 0 007.348 1.6H1.2A1.2 1.2 0 000 2.8a1.211 1.211 0 00.182.64l11.6 18.4a1.206 1.206 0 002.035 0l3.075-4.874a1.229 1.229 0 00.182-.64 1.211 1.211 0 00-.182-.642zm10.349 8.68a1.206 1.206 0 002.035 0L21.8 9.178l2.017-3.2a1.211 1.211 0 00.183-.64 1.229 1.229 0 00-.183-.64l-1.6-2.526a1.206 1.206 0 00-1.016-.571h-6.148a1.2 1.2 0 00-1.201 1.2 1.143 1.143 0 00.188.64z",
+        "viewBox" : "0 0 24 24"
+      },
+      "machineHCL" : "# The Vultr provider marks api_key required, so it is a variable. It arrives from the\n# environment as TF_VAR_vultr_api_key, which keeps it out of these files and out of the state.\n#\n# Vultr identifies images by number, so the name is looked up here.\n\nvariable \"vultr_api_key\" {\n  type      = string\n  sensitive = true\n  default   = \"\"\n}\n\ndata \"vultr_os\" \"image\" {\n  filter {\n    name   = \"name\"\n    values = [var.image]\n  }\n}\n\nresource \"vultr_ssh_key\" \"machine\" {\n  name    = \"codex-remote-${var.name}\"\n  ssh_key = trimspace(var.ssh_public_key)\n}\n\nresource \"vultr_instance\" \"machine\" {\n  label       = var.name\n  hostname    = replace(var.name, \"/[^A-Za-z0-9-]/\", \"-\")\n  region      = var.region\n  plan        = var.size\n  os_id       = data.vultr_os.image.id\n  ssh_key_ids = [vultr_ssh_key.machine.id]\n  user_data   = var.user_data\n  enable_ipv6 = true\n  tags        = [for k, v in var.tags : \"${k}-${v}\"]\n\n  lifecycle {\n    ignore_changes = [os_id, user_data]\n  }\n}\n\noutput \"instance_id\"   { value = vultr_instance.machine.id }\noutput \"instance_name\" { value = vultr_instance.machine.label }\noutput \"public_ipv4\"   { value = vultr_instance.machine.main_ip }\noutput \"public_ipv6\"   { value = vultr_instance.machine.v6_main_ip }\noutput \"private_ipv4\"  { value = vultr_instance.machine.internal_ip }\noutput \"state\"         { value = vultr_instance.machine.status }\noutput \"region\"        { value = vultr_instance.machine.region }\noutput \"size\"          { value = vultr_instance.machine.plan }\noutput \"image\"         { value = data.vultr_os.image.name }",
+      "managesSSHKey" : true,
+      "provider" : {
+        "body" : "api_key     = var.vultr_api_key\nrate_limit  = 700\nretry_limit = 3",
+        "source" : "vultr/vultr",
+        "version" : "~> 2.21"
+      },
+      "sshUser" : "root",
+      "tokenHelpURL" : "https://my.vultr.com/settings/#settingsapi",
+      "type" : "opentofu",
+      "variables" : {
+
       }
     }
   ]

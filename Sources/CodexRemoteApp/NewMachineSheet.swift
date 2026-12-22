@@ -1,9 +1,26 @@
 import SwiftUI
 import CodexRemoteKit
 
+/// The New machine window: the form, then the machine being built. Closing on Create used to
+/// leave nothing on screen for the minutes that follow, because the menu bar panel had
+/// already closed when this window took the focus.
+struct NewMachineWindow: View {
+    @EnvironmentObject private var state: AppState
+    @State private var created: UUID? = ScreenshotFixtures.setupProgressID
+
+    var body: some View {
+        if let created {
+            SetupProgressView(machineID: created) { self.created = nil }
+        } else {
+            NewMachineSheet { created = $0 }
+        }
+    }
+}
+
 /// The "new machine" form. Regions, sizes and images all come from the provider's own
 /// capabilities call, so the form is identical for every cloud and needs no per-provider UI.
 struct NewMachineSheet: View {
+    let onCreated: (UUID) -> Void
     @EnvironmentObject private var state: AppState
     @Environment(\.dismiss) private var dismiss
 
@@ -24,6 +41,7 @@ struct NewMachineSheet: View {
     @State private var capabilities: ProviderCapabilities?
     @State private var loadingCapabilities = false
     @State private var capabilityError: String?
+    @State private var createError: String?
 
     private var account: ProviderAccount? {
         state.accounts.first { $0.id == accountID }
@@ -40,7 +58,7 @@ struct NewMachineSheet: View {
                         set: { accountID = $0; Task { await loadCapabilities() } }
                     )) {
                         ForEach(state.accounts) { account in
-                            Text("\(account.label)  ·  \(account.kind.rawValue)").tag(Optional(account.id))
+                            Text(title(for: account)).tag(Optional(account.id))
                         }
                     }
 
@@ -53,7 +71,7 @@ struct NewMachineSheet: View {
                         if loadingCapabilities {
                             HStack(spacing: Theme.Space.snug) {
                                 ProgressView().controlSize(.small)
-                                Text("Reading regions and sizes from \(account?.kind.rawValue ?? "the provider")…")
+                                Text("Reading regions and sizes from \(account?.kind.title ?? "the provider")…")
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             .accessibilityElement(children: .combine)
@@ -66,6 +84,7 @@ struct NewMachineSheet: View {
                                 Image(systemName: "exclamationmark.triangle.fill")
                             }
                             .foregroundStyle(.red)
+                            Button("Try Again") { Task { await loadCapabilities() } }
                         } else if let capabilities {
                             Picker("Region", selection: $region) {
                                 ForEach(capabilities.regions) { item in
@@ -85,7 +104,7 @@ struct NewMachineSheet: View {
 
                             let offered = capabilities.sizes(in: region)
                             if offered.isEmpty {
-                                Text("\(account?.kind.rawValue ?? "This provider") has nothing in stock in \(region) right now. Pick another region.")
+                                Text("\(account?.kind.title ?? "This provider") has nothing in stock in \(region) right now. Pick another region.")
                                     .font(.caption).foregroundStyle(.orange)
                                     .fixedSize(horizontal: false, vertical: true)
                             } else {
@@ -129,15 +148,30 @@ struct NewMachineSheet: View {
                     Text("Agents")
                 } footer: {
                     if agents.contains(.claudeCode) {
-                        Text("Claude Code needs a one-off browser sign-in on the machine once it is up. Codex Remote will prompt you.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        SectionNote("Claude Code needs a one-off browser sign-in on the machine once it is up. Codex Remote will prompt you.")
                     }
                 }
 
                 Section {
-                    DisclosureGroup("Advanced options", isExpanded: $showAdvancedOptions) {
+                    // Not a DisclosureGroup: only its small triangle takes a click, and its
+                    // accessibility press does nothing here.
+                    Button {
+                        withAnimation(.snappy(duration: 0.22)) { showAdvancedOptions.toggle() }
+                    } label: {
+                        HStack {
+                            Text("Advanced options")
+                            Spacer()
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .rotationEffect(.degrees(showAdvancedOptions ? 180 : 0))
+                        }
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(showAdvancedOptions ? "expanded" : "collapsed")
+
+                    if showAdvancedOptions {
                         TextField("Workspace path", text: $workspace,
                                   prompt: Text(state.settings.defaultWorkspacePath))
                             .help("Directory new Codex tasks start in on the machine.")
@@ -157,7 +191,7 @@ struct NewMachineSheet: View {
                             }
                         }
 
-                        if !isExistingHost {
+                        if !isExistingHost, account?.kind.supportsIdleShutdown != false {
                             Picker("Idle shutdown", selection: $idleShutdown) {
                                 Text("Never").tag(0)
                                 Text("After 30 minutes").tag(30)
@@ -179,7 +213,7 @@ struct NewMachineSheet: View {
                                 .overlay(RoundedRectangle(cornerRadius: 4)
                                     .stroke(Color.secondary.opacity(0.3)))
                             Text("Runs as root in the workspace at the end of setup — clone repos, install toolchains, drop in dotfiles.")
-                                .font(.caption2).foregroundStyle(.tertiary)
+                                .font(.caption).foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -188,6 +222,17 @@ struct NewMachineSheet: View {
             .softScrollEdges()
 
             Divider()
+
+            if let createError {
+                Label(createError, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, Theme.Space.gutter + Theme.Space.tight)
+                    .padding(.top, Theme.Space.roomy)
+            }
 
             HStack(spacing: Theme.Space.normal) {
                 if !isExistingHost, let size = capabilities?.sizes.first(where: { $0.slug == self.size }),
@@ -223,6 +268,14 @@ struct NewMachineSheet: View {
             workspace = state.settings.defaultWorkspacePath
             await loadCapabilities()
         }
+    }
+
+    /// The provider is only worth repeating when the label does not already say it.
+    private func title(for account: ProviderAccount) -> String {
+        let provider = account.kind.title
+        return account.label.localizedCaseInsensitiveContains(provider)
+            || account.label.localizedCaseInsensitiveContains(account.kind.rawValue)
+            ? account.label : "\(account.label)  ·  \(provider)"
     }
 
     private var canCreate: Bool {
@@ -287,9 +340,12 @@ struct NewMachineSheet: View {
             syncMCPServers: syncMCP,
             extraPackages: extraPackages.split(separator: " ").map(String.init),
             postSetupScript: postSetup.isEmpty ? nil : postSetup,
-            idleShutdownMinutes: idleShutdown
+            // The picker may have been set before a provider that has no idle shutdown was chosen.
+            idleShutdownMinutes: account.kind.supportsIdleShutdown ? idleShutdown : 0
         )
-        state.createMachine(spec)
-        dismiss()
+        switch state.createMachine(spec) {
+        case .success(let id): onCreated(id)
+        case .failure(let error): createError = error.localizedDescription
+        }
     }
 }

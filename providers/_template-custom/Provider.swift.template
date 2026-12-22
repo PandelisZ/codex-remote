@@ -1,0 +1,51 @@
+import Foundation
+
+/// TODO: what this service is, with a link to its API reference.
+///
+/// Every method matters: Codex Remote builds, pauses and deletes real machines through them.
+/// `BoatProvider` is a complete example, including a browser sign-in.
+struct PROVIDER_TYPE_NAMEProvider: ComputeProvider {
+    let kind: ProviderKind = "PROVIDER_ID"
+    let displayName = "TODO"
+    private let http: HTTPClient
+
+    /// List this in CustomProviders.swift: "PROVIDER_ID": PROVIDER_TYPE_NAMEProvider.custom
+    static let custom = CustomProvider { _, secrets in
+        guard let token = secrets["token"] else {
+            throw ProviderError.missingCredential(field: "API token", provider: "TODO")
+        }
+        return PROVIDER_TYPE_NAMEProvider(token: token)
+    }
+
+    init(token: Secret, session: URLSession = .shared) {
+        http = HTTPClient(providerName: "TODO", baseURL: URL(string: "https://api.example.com/v1")!,
+                          defaultHeaders: ["Authorization": "Bearer \(token.raw)"], session: session)
+    }
+
+    /// Make one cheap call that proves the token works, and say whose account it is.
+    func verify() async throws -> ProviderIdentity { throw todo("checking a token") }
+
+    /// What the New Machine form offers.
+    func capabilities() async throws -> ProviderCapabilities { throw todo("listing sizes") }
+
+    /// Register the key and return its id for `request.sshKeyIdentifiers`. Must be repeatable.
+    /// If keys can only be added to a running machine, return "" and do it in `authorizeSSHKey`.
+    func ensureSSHKey(name: String, publicKey: String) async throws -> String { throw todo("SSH keys") }
+
+    /// Start one Ubuntu or Debian machine. It does not have to be ready when this returns.
+    func createInstance(_ request: InstanceRequest) async throws -> Instance { throw todo("creating") }
+
+    /// The machine as it is now, or nil once it is gone.
+    func instance(id: String) async throws -> Instance? { throw todo("reading a machine") }
+
+    /// Only machines Codex Remote made, so nothing else is ever offered for deletion.
+    func listInstances() async throws -> [Instance] { throw todo("listing machines") }
+
+    /// If the service cannot pause, throw `ProviderError.unsupported`.
+    func power(_ action: PowerAction, instanceID: String) async throws { throw todo("pausing") }
+
+    /// Must succeed when the machine is already gone, and must stop the billing.
+    func destroyInstance(id: String) async throws { throw todo("deleting") }
+
+    private func todo(_ what: String) -> ProviderError { .unsupported(what, provider: displayName) }
+}

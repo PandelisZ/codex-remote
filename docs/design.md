@@ -42,7 +42,8 @@ distinct SF Symbol *and* a colour *and* a spoken description:
 
 | State | Symbol | Colour |
 |---|---|---|
-| Online | `checkmark.circle.fill` | green |
+| Sessions running | `checkmark.circle.fill` | green |
+| Idle, safe to pause | `moon.zzz.fill` | accent |
 | Not responding | `exclamationmark.circle.fill` | orange |
 | Paused | `pause.circle.fill` | secondary |
 | Offline | `moon.circle.fill` | secondary |
@@ -62,6 +63,15 @@ and VoiceOver cannot drift apart.
 - **Native shapes over hand-rolled ones.** Settings uses `Form` with `.formStyle(.grouped)`
   and the macOS 15 `Tab` API; detail rows use `LabeledContent`; the Activity filters live in
   a real toolbar instead of a custom header strip.
+- **The fix sits next to the problem.** A failed, unreachable or signed-out machine says what
+  is wrong in its row, in full, with the one button that addresses it. Nobody has to expand
+  the row or search a menu.
+- **State first, facts second.** Each row has a line for the state and a quieter one for load
+  and provider, so a long state never pushes the numbers off the end.
+- **Creating stays on screen.** The New machine window turns into the setup's progress. It can
+  be closed; the work carries on in the menu bar.
+- **Deleting a server never answers to Return.** Keep and Delete are both explicit clicks.
+- **Titles.** Buttons and menu items use title case; an ellipsis means more is asked for.
 - **Dialog button order.** Cancel then the default action, bottom-trailing, with the cost
   note on the leading side as a footnote — and `.keyboardShortcut(.cancelAction)` /
   `.defaultAction` so Escape and Return do what they should.

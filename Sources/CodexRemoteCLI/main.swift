@@ -35,6 +35,8 @@ func usage() -> String {
       account add --provider <kind> --label <name> [--field key=value ...]
                                          Secrets are read from the matching env var, or
                                          from stdin when you pass --secret-stdin <key>
+                                         boat has no secret: it opens your browser to sign in
+      account signin <label-or-id>       Renew a browser sign-in the provider has dropped
       account rm <label-or-id>
 
     MACHINES
@@ -53,6 +55,12 @@ func usage() -> String {
       up <name> | down <name>            Power the instance on or off
       rename <name> <new-name>
       rm <name> [--keep-server]          Remove, deleting the server it created
+
+    ADDING A CLOUD (from a checkout of the repository; see CONTRIBUTING.md)
+      provider new <id> --source <ns/name>  Start a cloud that OpenTofu supports
+      provider new <id> --type custom       Start one with its own Swift client
+      provider check [<id> ...]             Check it, including against the cloud's real schema
+      provider build                        Compile providers/ into site/registry.json
 
     OPENTOFU
       tofu status                        Where the bundled OpenTofu binary is
@@ -128,6 +136,13 @@ struct Args {
         guard let value = value(key) else { fail("missing --\(key)") }
         return value
     }
+}
+
+/// Picks up clouds published since this build, or in the user's own registry.
+func refreshProviders() async {
+    guard let url = URL(string: manager.settings.providerRegistryURL),
+          let loaded = await RemoteProviderRegistry.shared.load(from: url) else { return }
+    ProviderRegistry.shared.add(loaded.document)
 }
 
 /// Commands that bring tunnels up or provision have to own the runtime: two owners means
@@ -258,6 +273,7 @@ func runProviders() {
             let optional = field.isOptional ? " [optional]" : ""
             print("    --field \(field.key)=…   \(field.label) — \(kind)\(env)\(optional)")
         }
+        if descriptor.signIn != nil { print("    signs in with your browser") }
         if let help = descriptor.tokenHelpURL { print("    docs: \(help)") }
         print()
     }
@@ -282,6 +298,10 @@ func runAccountAdd(_ args: Args) async {
         fail("unknown provider \"\(kind)\". Try `codex-remote providers`.")
     }
     let label = args.value("label") ?? descriptor.displayName
+    if descriptor.signIn != nil {
+        await runSignIn(descriptor, label: label)
+        return
+    }
 
     var fields: [String: String] = [:]
     for pair in args.values("field") {
@@ -311,6 +331,19 @@ func runAccountAdd(_ args: Args) async {
         let account = try await manager.addAccount(kind: kind, label: label,
                                                    secrets: secrets, plainFields: plain)
         print("✓ Added \(account.label) [\(kind)] — \(account.verifiedIdentity?.accountLabel ?? "verified")")
+        if let detail = account.verifiedIdentity?.detail { print("  \(detail)") }
+    } catch {
+        fail(error.localizedDescription)
+    }
+}
+
+func runSignIn(_ descriptor: ProviderDescriptor, label: String, renewing: UUID? = nil) async {
+    do {
+        let account = try await manager.signIn(kind: descriptor.kind, label: label, renewing: renewing) { url in
+            print("Opening your browser to sign in to \(descriptor.displayName). If nothing opens, visit:\n  \(url.absoluteString)\n")
+            Task { _ = try? await Shell.run("/usr/bin/open", [url.absoluteString], timeout: 15) }
+        }
+        print("✓ Signed in: \(account.label) [\(account.kind)] — \(account.verifiedIdentity?.accountLabel ?? "verified")")
         if let detail = account.verifiedIdentity?.detail { print("  \(detail)") }
     } catch {
         fail(error.localizedDescription)
@@ -529,8 +562,8 @@ func runDoctor() async {
           SSHKeyManager.defaultPrivateKeyURL.path)
     check("Codex credentials", CodexRegistrar.localCodexAuthExists,
           CodexRegistrar.localCodexAuthExists ? Paths.codexAuthFile.path : "run `codex login` so machines can inherit it")
-    check("~/.ssh include", (try? String(contentsOf: Paths.sshConfig, encoding: .utf8))?.contains("config.d/codex-remote") == true,
-          Paths.sshManagedFile.path)
+    check("~/.ssh/config hosts", (try? String(contentsOf: Paths.sshConfig, encoding: .utf8))?.contains(ManagedBlock.begin) == true,
+          Paths.sshConfig.path)
     check("shell integration", CodexRegistrar.shellIntegrationInstalled(),
           CodexRegistrar.shellIntegrationInstalled()
             ? "sourced from your shell profile"
@@ -570,24 +603,33 @@ case "-h", "--help", "help":
     print(usage())
 
 case "providers":
+    await refreshProviders()
     runProviders()
 
 case "accounts":
     runAccountsList()
 
 case "account":
-    if ["add", "rm", "remove"].contains(args.positional.first ?? "") {
+    if args.positional.first == "add" { await refreshProviders() }
+    if ["add", "signin", "rm", "remove"].contains(args.positional.first ?? "") {
         requireRuntimeOwnership("account", because: .registry)
     }
     switch args.positional.first {
     case "add": await runAccountAdd(Args(Array(arguments.dropFirst(2))))
+    case "signin":
+        guard args.positional.count >= 2 else { fail("usage: codex-remote account signin <label-or-id>") }
+        let account = findAccount(args.positional[1])
+        guard let descriptor = ProviderRegistry.shared.descriptor(for: account.kind), descriptor.signIn != nil else {
+            fail("\(account.label) uses a token, not a browser sign-in. Remove it and add it again to change it.")
+        }
+        await runSignIn(descriptor, label: account.label, renewing: account.id)
     case "rm", "remove":
         guard args.positional.count >= 2 else { fail("usage: codex-remote account rm <label-or-id>") }
         let account = findAccount(args.positional[1])
-        do { try manager.removeAccount(id: account.id); print("✓ Removed \(account.label)") }
+        do { await (try manager.removeAccount(id: account.id))?.value; print("✓ Removed \(account.label)") }
         catch { fail(error.localizedDescription) }
     default:
-        fail("usage: codex-remote account add|rm …")
+        fail("usage: codex-remote account add|signin|rm …")
     }
 
 case "capabilities":
@@ -703,6 +745,9 @@ case "logs":
     for line in Log.shared.recent(limit: limit) {
         print("\(line.level.rawValue.uppercased().padding(toLength: 5, withPad: " ", startingAt: 0)) [\(line.scope)] \(line.message)")
     }
+
+case "provider":
+    await ProviderCommands.run(args)
 
 case "tofu":
     switch args.positional.first {
@@ -900,10 +945,7 @@ case "push":
 case "mcp" where args.positional.first == "serve":
     // Nothing but JSON-RPC may go to stdout from here on; the transport writes every
     // diagnostic to stderr for that reason.
-    let permissions = MCPServer.Permissions(allowWrites: manager.settings.mcpAllowWrites,
-                                            allowDestroy: manager.settings.mcpAllowDestroy)
-    let server = MCPServer(manager: manager, permissions: permissions)
-    await MCPTransport(server: server).serve()
+    await MCPTransport().serve()
 
 case "mcp" where args.positional.first == "config":
     // The snippet to paste into an agent's MCP config.

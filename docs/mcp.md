@@ -23,7 +23,7 @@ claude mcp add codex-remote -- /path/to/codex-remote mcp serve
 For Codex, add it to the `[mcp_servers]` table in `~/.codex/config.toml`.
 
 It speaks JSON-RPC 2.0 over stdio, which is what both expect. Reading works as soon as it
-is connected; the rest is off until you turn it on in **Settings → General → Agent access**.
+is connected; the rest is off until you turn it on in **Settings → Agent Access**.
 
 ## What it can do, and what has to be allowed
 
@@ -39,6 +39,20 @@ is connected; the rest is off until you turn it on in **Settings → General →
 | `set_power` | changes | Stop or start |
 | `repair_machine` | changes | Re-run the remote setup |
 | `destroy_machine` | destroy | **Cannot be undone** |
+
+## With the menu bar app open or closed
+
+When the app is open, every call is carried out by the app itself, over a private socket at
+`~/.codex-remote/control.sock` that only your user can open. A machine an agent creates shows
+up in the menu bar straight away, and the switches in **Agent Access** apply to the next call.
+
+When the app is closed, the MCP server does the work itself. It takes ownership of the
+machines only while a change is running, and finishes any setup it started even if the agent
+disconnects. If you open the app during that time it is read-only and says so; quit it and
+open it again once the change is done.
+
+If something else owns the machines and cannot take the call, such as a `codex-remote create`
+in a terminal, changes are refused with the reason. Reading still works.
 
 ## Why the defaults are what they are
 

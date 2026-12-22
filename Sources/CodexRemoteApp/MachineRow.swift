@@ -41,18 +41,36 @@ struct MachineRow: View {
         machine.status(of: .claudeCode)?.needsSignIn == true
     }
 
-    /// Claude is installed but waiting on a browser sign-in; say so where it is noticed
-    /// rather than burying it in the actions menu.
-    private var claudeSignInPrompt: some View {
-        HStack(spacing: Theme.Space.snug) {
-            Image(systemName: "person.badge.key")
-                .foregroundStyle(.tint)
-                .accessibilityHidden(true)
-            Text("Claude Code needs a one-off sign-in on this machine.")
+    /// What is wrong and the one button that addresses it, shown without expanding the row.
+    /// Burying the fix in the actions menu left a red line and nothing to do about it.
+    @ViewBuilder
+    private var attention: some View {
+        if isProvisioning {
+            EmptyView()
+        } else if machine.stage == .failed {
+            notice(machine.lastError ?? "Setup did not finish.") {
+                Button("Try Again") { state.repair(machine) }
+                    .help("Run setup again from where it can continue")
+            }
+        } else if machine.health == .degraded {
+            notice("The machine is on, but \(machine.runs(.codex) ? "Codex" : "Claude") is not answering.") {
+                Button("Reconnect") { state.reconnect(machine) }
+            }
+        } else if needsClaudeSignIn, machine.health == .online {
+            notice("Claude Code needs a one-off sign-in on this machine.") {
+                Button("Sign In…") { openSignIn() }
+            }
+        }
+    }
+
+    private func notice(_ text: String, @ViewBuilder button: () -> some View) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.normal) {
+            Text(text)
                 .font(.caption)
+                .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: Theme.Space.tight)
-            Button("Sign in") { openSignIn() }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            button()
                 .controlSize(.small)
         }
         .padding(.leading, Theme.Space.roomy + 30)
@@ -66,13 +84,13 @@ struct MachineRow: View {
 
     /// Only a machine Codex Remote created at a real provider can be powered off and on.
     private var canPowerCycle: Bool {
-        machine.spec.providerKind != .existingHost && machine.instanceID != nil
+        machine.spec.providerKind != .existingHost && machine.instanceID != nil && machine.stage == .ready
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             summary
-            if needsClaudeSignIn { claudeSignInPrompt }
+            attention
             if isExpanded { details }
         }
         .background {
@@ -111,16 +129,38 @@ struct MachineRow: View {
                         Text(machine.name)
                             .font(.body.weight(.medium))
                             .lineLimit(1)
+                            .truncationMode(.middle)
+                            .help(machine.name)
                     }
-                    ProviderBadge(kind: machine.spec.providerKind)
                 }
 
-                Text(statusLine)
+                Text(isProvisioning ? machine.stage.label : presentation.label)
                     .font(.caption)
-                    .foregroundStyle(machine.stage == .failed ? AnyShapeStyle(Color.red)
-                                                              : AnyShapeStyle(.secondary))
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .foregroundStyle(machine.stage == .failed ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
+
+                HStack(spacing: Theme.Space.snug) {
+                    // The logo already says which cloud, so its name gives way when space is short.
+                    ProviderLogo(kind: machine.spec.providerKind, size: 14)
+                    ViewThatFits(in: .horizontal) {
+                        Text((facts + [providerName]).joined(separator: " · "))
+                        Text((facts.isEmpty ? [providerName] : facts).joined(separator: " · "))
+                    }
+                    .lineLimit(1)
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+                .help(providerName)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel((facts + [providerName]).joined(separator: ", "))
+
+                if isProvisioning {
+                    ProgressView(value: machine.stage.progress)
+                        .progressViewStyle(.linear)
+                        .controlSize(.small)
+                        .padding(.top, Theme.Space.hairline)
+                        .accessibilityLabel("Setup progress")
+                }
             }
 
             Spacer(minLength: Theme.Space.tight)
@@ -137,6 +177,18 @@ struct MachineRow: View {
 
     @ViewBuilder
     private var controls: some View {
+        if machine.isReady {
+            Button("Open") {
+                // A Claude-only machine has no launcher to run; its session is the thing
+                // to open. Sending it to the Codex path would only ever show an error.
+                if machine.runs(.codex) { state.openInCodex(machine) }
+                else { state.openInClaude(machine) }
+            }
+                .nativeGlassButtonStyle()
+                .help(machine.runs(.codex) ? "Open a Codex session on \(machine.name)"
+                                           : "Open \(machine.name) in Claude")
+        }
+
         // The pause switch is a content-layer control, so it stays a standard Toggle —
         // Apple's note about transient glass applies to the system's own switch rendering,
         // not to something we should paint on.
@@ -155,45 +207,43 @@ struct MachineRow: View {
             .accessibilityLabel("\(machine.name) running")
         }
 
-        if machine.isReady {
-            Button("Open") {
-                // A Claude-only machine has no launcher to run; its session is the thing
-                // to open. Sending it to the Codex path would only ever show an error.
-                if machine.runs(.codex) { state.openInCodex(machine) }
-                else { state.openInClaude(machine) }
-            }
-                .nativeGlassButtonStyle()
-                .help(machine.runs(.codex) ? "Open a Codex session on \(machine.name)"
-                                           : "Open \(machine.name) in Claude")
+        Button {
+            withAnimation(.snappy(duration: 0.22)) { isExpanded.toggle() }
+        } label: {
+            Image(systemName: "chevron.down")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .rotationEffect(.degrees(isExpanded ? 180 : 0))
+                .frame(width: 20, height: Theme.minimumHitTarget)
+                .contentShape(.rect)
         }
-
-        Image(systemName: "chevron.down")
-            .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(.tertiary)
-            .rotationEffect(.degrees(isExpanded ? 180 : 0))
-            .frame(width: 16)
-            .accessibilityHidden(true)
+        .buttonStyle(.borderless)
+        .help(isExpanded ? "Hide details" : "Show details")
+        .accessibilityLabel("Details for \(machine.name)")
+        .accessibilityValue(isExpanded ? "expanded" : "collapsed")
     }
 
-    /// While setting up, the live stage message; otherwise the resting status.
-    private var statusLine: String {
-        if isProvisioning, let progress { return "\(machine.stage.label) — \(progress)" }
-        return machine.statusText
+    /// Where it runs and how hard it is working. The state has its own line above, so a long
+    /// one can never push these off the end.
+    private var facts: [String] {
+        if isProvisioning { return progress.map { [$0] } ?? [] }
+        guard machine.health == .online, machine.stage == .ready else { return [] }
+        var parts: [String] = []
+        if let metrics = machine.metrics { parts.append(metrics.summary) }
+        if machine.runs(.claudeCode), machine.status(of: .claudeCode)?.isRunning != true, !needsClaudeSignIn {
+            parts.append("Claude not running")
+        }
+        return parts
     }
+
+    private var providerName: String { machine.spec.providerKind.title }
 
     // MARK: - Expanded
 
     private var details: some View {
         VStack(alignment: .leading, spacing: Theme.Space.normal) {
-            if isProvisioning {
-                ProgressView(value: machine.stage.progress)
-                    .progressViewStyle(.linear)
-                    .accessibilityLabel("Setup progress")
-            }
-
             VStack(alignment: .leading, spacing: Theme.Space.tight) {
-                detail("Endpoint", machine.endpoint, monospaced: true)
-                detail("SSH", "ssh \(machine.sshHostAlias)", monospaced: true)
+                detail("SSH", "ssh \(machine.sshHostAlias)", monospaced: true) { state.copySSHCommand(machine) }
                 if let address = machine.instance?.sshAddress {
                     detail("Address", "\(machine.sshUser)@\(address)", monospaced: true)
                 }
@@ -201,15 +251,10 @@ struct MachineRow: View {
                 if machine.spec.providerKind != .existingHost {
                     detail("Server", "\(machine.spec.size) · \(machine.spec.region)")
                 }
-                if let version = machine.codexVersion { detail("Remote Codex", version) }
-            }
-
-            if let error = machine.lastError, machine.stage == .failed {
-                Text(error)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
+                if machine.runs(.codex) {
+                    detail("Codex", machine.endpoint, monospaced: true) { state.copyConnectCommand(machine) }
+                }
+                if let version = machine.codexVersion { detail("Version", version) }
             }
 
             actions
@@ -222,67 +267,33 @@ struct MachineRow: View {
     private var actions: some View {
         HStack(spacing: Theme.Space.snug) {
             if machine.isReady {
-                if machine.runs(.codex) {
-                    Button {
-                        state.openInCodex(machine)
-                    } label: {
-                        Label("Open in Codex", systemImage: "terminal")
-                    }
-                    .controlSize(.small)
+                // The row's own Open goes to Codex when it is there, so only Claude needs a
+                // second button.
+                if machine.runs(.codex), machine.runs(.claudeCode) {
+                    Button("Open in Claude") { state.openInClaude(machine) }
+                        .controlSize(.small)
+                        .disabled(machine.claudeSessionURL == nil)
                 }
-                if machine.runs(.claudeCode) {
-                    Button {
-                        state.openInClaude(machine)
-                    } label: {
-                        Label("Open in Claude", systemImage: "arrow.up.forward.app")
-                    }
-                    .controlSize(.small)
-                    .disabled(machine.claudeSessionURL == nil)
-                }
+                projectMenu
             }
 
             Menu {
-                // Grouped by agent, because a machine can run either or both and the
-                // actions are not interchangeable: Codex opens a terminal, Claude opens a
-                // session in your account.
                 if machine.runs(.codex) {
                     Section("Codex") {
-                        Button("Open in Codex") { state.openInCodex(machine) }
-                        Button("Copy `codex --remote` command") { state.copyConnectCommand(machine) }
+                        Button("Copy `codex --remote` Command") { state.copyConnectCommand(machine) }
                         Button("Pair with Codex…") { openCodexPairing() }
                     }
                 }
                 if machine.runs(.claudeCode) {
                     Section("Claude Code") {
-                        Button("Open Claude session") { state.openInClaude(machine) }
+                        Button("Copy Session Link") { state.copyClaudeSessionURL(machine) }
                             .disabled(machine.claudeSessionURL == nil)
-                        Button("Copy session link") { state.copyClaudeSessionURL(machine) }
-                            .disabled(machine.claudeSessionURL == nil)
-                        Button(needsClaudeSignIn ? "Sign in to Claude…" : "Sign in again…") { openSignIn() }
+                        Button(needsClaudeSignIn ? "Sign In to Claude…" : "Sign In Again…") { openSignIn() }
                     }
                 }
                 Divider()
-                // Both agents already record the projects you work on, so this is a pick
-                // rather than a path to remember. Recent first; the submenu is built when
-                // the menu opens so it never reads a stale list.
-                Menu("Send a project") {
-                    let projects = state.discoverProjects()
-                    if projects.isEmpty {
-                        Text("No projects found in Codex or Claude Code")
-                    } else {
-                        ForEach(projects) { project in
-                            Button {
-                                state.sendProject(project, to: machine)
-                            } label: {
-                                Text("\(project.name)  —  \(project.sourceLabel)")
-                            }
-                        }
-                    }
-                }
-                Button("Copy `ssh \(machine.sshHostAlias)`") { state.copySSHCommand(machine) }
-                Divider()
-                Button("Reconnect tunnel") { state.reconnect(machine) }
-                Button("Re-run remote setup") { state.repair(machine) }
+                Button("Reconnect Tunnel") { state.reconnect(machine) }
+                Button("Run Setup Again") { state.repair(machine) }
                 Button("Rename…") {
                     draftName = machine.name
                     isRenaming = true
@@ -303,18 +314,50 @@ struct MachineRow: View {
         }
     }
 
-    private func detail(_ label: String, _ value: String, monospaced: Bool = false) -> some View {
+    /// Both agents already record the projects you work on, so this is a pick rather than a
+    /// path to remember. Recent first, read when the menu is built.
+    private var projectMenu: some View {
+        Menu("Send Project") {
+            let projects = state.discoverProjects()
+            if projects.isEmpty {
+                Text("No projects found in Codex or Claude Code")
+            } else {
+                ForEach(projects) { project in
+                    Button("\(project.name)  —  \(project.sourceLabel)") {
+                        state.sendProject(project, to: machine)
+                    }
+                }
+            }
+        }
+        .menuStyle(.button)
+        .controlSize(.small)
+        .fixedSize()
+        .help("Copy a project from this Mac to \(machine.name)")
+    }
+
+    private func detail(_ label: String, _ value: String, monospaced: Bool = false,
+                        copy: (() -> Void)? = nil) -> some View {
         LabeledContent {
             Text(value)
                 .font(monospaced ? .system(size: 11, design: .monospaced) : .caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.primary)
                 .textSelection(.enabled)
                 .lineLimit(1)
                 .truncationMode(.middle)
+                .help(value)
+            if let copy {
+                Button(action: copy) {
+                    Image(systemName: "doc.on.doc").font(.system(size: 10))
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.borderless)
+                .help("Copy the command")
+                .accessibilityLabel("Copy \(label) command")
+            }
         } label: {
             Text(label)
                 .font(.caption)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
         }
         .labeledContentStyle(DetailLineStyle())
     }
@@ -332,24 +375,9 @@ struct MachineRow: View {
 private struct DetailLineStyle: LabeledContentStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.Space.snug) {
-            configuration.label.frame(width: 84, alignment: .leading)
+            configuration.label.frame(width: 68, alignment: .leading)
             configuration.content
             Spacer(minLength: 0)
         }
-    }
-}
-
-/// Which cloud a machine lives on, as a quiet capsule rather than shouting in the title.
-struct ProviderBadge: View {
-    let kind: ProviderKind
-
-    var body: some View {
-        Text(kind.rawValue)
-            .font(.system(size: 9, weight: .semibold))
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, Theme.Space.snug)
-            .padding(.vertical, 1)
-            .background(.quaternary, in: .capsule)
-            .accessibilityLabel("provider \(kind.rawValue)")
     }
 }

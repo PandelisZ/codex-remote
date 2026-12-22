@@ -1,11 +1,13 @@
 import Foundation
 
-/// Identifies a provider implementation. Adding a cloud means adding a case here,
-/// a `ComputeProvider` conformance, and one line in `ProviderRegistry`.
-public struct ProviderKind: RawRepresentable, Codable, Hashable, Sendable, CustomStringConvertible {
+/// Identifies a provider. Any id is valid; the constants below are only the ones the code itself
+/// has to name. A new cloud is a folder in `providers/` and needs nothing here.
+public struct ProviderKind: RawRepresentable, Codable, Hashable, Sendable, CustomStringConvertible,
+                            ExpressibleByStringLiteral {
     public let rawValue: String
     public init(rawValue: String) { self.rawValue = rawValue }
     public init(_ rawValue: String) { self.rawValue = rawValue }
+    public init(stringLiteral value: String) { rawValue = value }
     public var description: String { rawValue }
 
     public static let hetzner = ProviderKind("hetzner")
@@ -14,6 +16,7 @@ public struct ProviderKind: RawRepresentable, Codable, Hashable, Sendable, Custo
     public static let linode = ProviderKind("linode")
     public static let vultr = ProviderKind("vultr")
     public static let scaleway = ProviderKind("scaleway")
+    public static let boat = ProviderKind("boat")
     public static let existingHost = ProviderKind("existing-host")
     public static let mock = ProviderKind("mock")
 }
@@ -101,4 +104,11 @@ public extension ProviderKind {
     /// trip for nothing. Paired with `ComputeProvider.scoped(toRegion:)`, which is the
     /// mechanism this flag decides when to use.
     var catalogueVariesByRegion: Bool { self == .aws }
+
+    /// True when a machine that powers itself off is really off, and stops costing money.
+    ///
+    /// Idle shutdown runs `shutdown` on the machine. boat only documents stopping a sandbox
+    /// through its API, where the stop also saves the disk, so a power-off from inside could
+    /// lose work and keep billing.
+    var supportsIdleShutdown: Bool { self != .boat }
 }

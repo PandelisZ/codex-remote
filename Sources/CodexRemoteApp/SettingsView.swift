@@ -2,8 +2,8 @@ import SwiftUI
 import CodexRemoteKit
 
 struct SettingsView: View {
-    private enum Pane: Hashable { case providers, general }
-    @State private var pane: Pane = .providers
+    private enum Pane: Hashable { case providers, general, agents, advanced }
+    @State private var pane: Pane = ScreenshotFixtures.mode == "agents" ? .agents : .providers
 
     var body: some View {
         TabView(selection: $pane) {
@@ -12,6 +12,12 @@ struct SettingsView: View {
             }
             Tab("General", systemImage: "gearshape", value: Pane.general) {
                 GeneralSettings()
+            }
+            Tab("Agent Access", systemImage: "person.badge.key", value: Pane.agents) {
+                AgentAccessSettings()
+            }
+            Tab("Advanced", systemImage: "slider.horizontal.3", value: Pane.advanced) {
+                AdvancedSettings()
             }
         }
         // macOS settings windows size to their content rather than being resized by hand.
@@ -24,19 +30,25 @@ struct SettingsView: View {
 struct ProviderSettings: View {
     @EnvironmentObject private var state: AppState
     @State private var addingKind: ProviderKind?
+    @State private var renewing: ProviderAccount?
+    @State private var removing: ProviderAccount?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if state.accounts.isEmpty {
-                VStack(spacing: 8) {
-                    Text("No provider accounts").font(.headline)
-                    Text("Codex Remote needs an API token to create machines for you. Everything is stored in your login keychain — nothing leaves this Mac except calls to the provider itself.")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
+                Form {
+                    Section {
+                        ForEach(ProviderRegistry.shared.all) { descriptor in
+                            providerRow(descriptor)
+                        }
+                    } header: {
+                        Text("Connect a provider")
+                    } footer: {
+                        SectionNote("Machines run on your own account and the provider bills you directly. Tokens and sign-ins are kept in your login keychain and are only sent to that provider.")
+                    }
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, 40).padding(.vertical, 24)
+                .formStyle(.grouped)
+                .softScrollEdges()
             } else {
                 Form {
                     Section {
@@ -46,46 +58,76 @@ struct ProviderSettings: View {
                     } header: {
                         Text("Accounts")
                     } footer: {
-                        Text("Tokens are kept in your login keychain, and picked up from your shell if you export them there. They are never written into Codex Remote's files or into OpenTofu's state.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        SectionNote("Tokens are kept in your login keychain, and picked up from your shell if you export them there. They are never written into Codex Remote's files or into OpenTofu's state.")
                     }
-
-                    RegistrySection()
-                        .environmentObject(state)
                 }
                 .formStyle(.grouped)
                 .softScrollEdges()
             }
 
-            Divider()
-            HStack {
-                Menu {
-                    ForEach(ProviderRegistry.shared.all) { descriptor in
-                        Button(descriptor.displayName) { addingKind = descriptor.kind }
+            if !state.accounts.isEmpty {
+                Divider()
+                HStack {
+                    Menu {
+                        ForEach(ProviderRegistry.shared.all) { descriptor in
+                            Button(descriptor.displayName) { addingKind = descriptor.kind }
+                        }
+                    } label: {
+                        Label("Add Account", systemImage: "plus")
                     }
-                } label: {
-                    Label("Add account", systemImage: "plus")
+                    .fixedSize()
+                    Spacer()
                 }
-                .fixedSize()
-                Spacer()
+                .padding(12)
             }
-            .padding(12)
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .showsBanner()
+        .confirmationDialog("Remove \(removing?.label ?? "this account")?",
+                            isPresented: Binding(get: { removing != nil },
+                                                 set: { if !$0 { removing = nil } }),
+                            presenting: removing) { account in
+            Button("Remove Account", role: .destructive) { state.removeAccount(account) }
+        } message: { account in
+            Text(ProviderRegistry.shared.descriptor(for: account.kind)?.signIn == nil
+                 ? "Its token is deleted from your keychain. You will need the token again to add the account back."
+                 : "Codex Remote signs out and gives up its access. You can sign in again at any time.")
         }
         .sheet(item: $addingKind) { kind in
             AddAccountSheet(kind: kind).environmentObject(state)
         }
+        .sheet(item: $renewing) { account in
+            AddAccountSheet(kind: account.kind, renewing: account).environmentObject(state)
+        }
+    }
+
+    /// The first screen anyone sees here, so every cloud is one click away rather than
+    /// behind a menu.
+    private func providerRow(_ descriptor: ProviderDescriptor) -> some View {
+        HStack(spacing: Theme.Space.normal) {
+            ProviderLogo(kind: descriptor.kind)
+
+            VStack(alignment: .leading, spacing: Theme.Space.hairline) {
+                Text(descriptor.displayName).font(.body.weight(.medium))
+                Text(descriptor.blurb)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: Theme.Space.normal)
+
+            Button(descriptor.signIn == nil ? "Connect…" : "Sign In…") { addingKind = descriptor.kind }
+                .controlSize(.small)
+                .accessibilityLabel("Connect \(descriptor.displayName)")
+        }
+        .padding(.vertical, Theme.Space.tight)
     }
 
     @ViewBuilder
     private func accountRow(_ account: ProviderAccount) -> some View {
         HStack(spacing: Theme.Space.normal) {
-            Image(systemName: symbol(for: account.kind))
-                .font(.system(size: 15))
-                .foregroundStyle(.secondary)
-                .frame(width: 22)
-                .accessibilityHidden(true)
+            ProviderLogo(kind: account.kind)
 
             VStack(alignment: .leading, spacing: Theme.Space.hairline) {
                 Text(account.label).font(.body.weight(.medium))
@@ -99,11 +141,17 @@ struct ProviderSettings: View {
 
             Text("\(machineCount(account)) machine\(machineCount(account) == 1 ? "" : "s")")
                 .font(.caption)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .monospacedDigit()
 
+            if ProviderRegistry.shared.descriptor(for: account.kind)?.signIn != nil {
+                Button("Sign In Again") { renewing = account }
+                    .buttonStyle(.borderless)
+                    .help("Renew the connection if \(account.label) has stopped accepting it")
+            }
+
             Button(role: .destructive) {
-                state.removeAccount(account)
+                removing = account
             } label: {
                 Image(systemName: "trash")
                     .frame(width: Theme.minimumHitTarget, height: Theme.minimumHitTarget)
@@ -124,22 +172,12 @@ struct ProviderSettings: View {
     }
 
     private func detail(for account: ProviderAccount) -> String {
-        var parts = [account.kind.rawValue]
+        var parts = account.label.localizedCaseInsensitiveContains(account.kind.title) ? [] : [account.kind.title]
         if let identity = account.verifiedIdentity {
             parts.append(identity.accountLabel)
             if let extra = identity.detail { parts.append(extra) }
         }
         return parts.joined(separator: " · ")
-    }
-
-    private func symbol(for kind: ProviderKind) -> String {
-        switch kind {
-        case .hetzner: return "server.rack"
-        case .digitalOcean: return "drop.fill"
-        case .aws: return "cube.box"
-        case .existingHost: return "desktopcomputer"
-        default: return "cloud"
-        }
     }
 }
 
@@ -147,66 +185,183 @@ extension ProviderKind: @retroactive Identifiable {
     public var id: String { rawValue }
 }
 
+/// The connect window opened from the first-run panel. Connecting the first cloud leads
+/// straight on to creating a machine, since that is why anyone is here.
+struct ConnectHost: View {
+    @EnvironmentObject private var state: AppState
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        if let kind = state.connecting {
+            AddAccountSheet(kind: kind) { openWindow(id: CodexRemoteApp.newMachineWindowID) }
+                .id(kind)
+        } else {
+            ContentUnavailableView("Choose a cloud", systemImage: "cloud",
+                                   description: Text("Open Codex Remote from the menu bar and pick one."))
+                .frame(width: 460, height: 260)
+        }
+    }
+}
+
 struct AddAccountSheet: View {
     @EnvironmentObject private var state: AppState
     @Environment(\.dismiss) private var dismiss
     let kind: ProviderKind
+    /// The account being signed in to again, when this is not a new one.
+    var renewing: ProviderAccount?
+    var onConnected: () -> Void = {}
 
     @State private var label = ""
+    @State private var signInTask: Task<Void, Never>?
     @State private var values: [String: String] = [:]
     @State private var verifying = false
     @State private var error: String?
 
     private var descriptor: ProviderDescriptor? { ProviderRegistry.shared.descriptor(for: kind) }
 
+    private var name: String { kind == .existingHost ? "your own server" : kind.title }
+    private var usesBrowser: Bool { descriptor?.signIn != nil }
+    /// A name only matters once there are two accounts to tell apart.
+    private var needsLabel: Bool { renewing == nil && state.accounts.contains { $0.kind == kind } }
+    private var helpURL: URL? { descriptor?.tokenHelpURL.flatMap(URL.init(string:)) }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(descriptor?.displayName ?? kind.rawValue).font(.title3.weight(.semibold))
-                Text(descriptor?.blurb ?? "")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 12)
-
-            Form {
-                TextField("Label", text: $label, prompt: Text(descriptor?.displayName ?? ""))
-                    .help("Just a name for you — useful when you have more than one account.")
-
-                ForEach(descriptor?.credentialFields ?? []) { field in
-                    VStack(alignment: .leading, spacing: 3) {
-                        if field.style == .secret {
-                            SecureField(field.label, text: binding(field.key))
-                        } else {
-                            TextField(field.label, text: binding(field.key))
-                        }
-                        Text(field.help + (field.environmentVariable.map { "  Leave blank to use $\($0)." } ?? ""))
-                            .font(.caption2).foregroundStyle(.tertiary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-
-                if let error {
-                    Text(error).font(.caption).foregroundStyle(.red)
+        VStack(alignment: .leading, spacing: Theme.Space.gutter) {
+            HStack(spacing: Theme.Space.roomy) {
+                ProviderLogo(kind: kind, size: 44)
+                VStack(alignment: .leading, spacing: Theme.Space.hairline) {
+                    Text(renewing == nil ? "Connect \(name)" : "Sign in to \(name) again")
+                        .font(.title3.weight(.semibold))
+                    Text(descriptor?.blurb ?? "")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .formStyle(.grouped)
 
-            Divider()
-            HStack {
-                if let help = descriptor?.tokenHelpURL, let url = URL(string: help) {
-                    Link("Where do I get this?", destination: url).font(.caption)
+            if usesBrowser {
+                step(1, "Sign in and approve Codex Remote",
+                     "Your browser opens. Leave every permission ticked so machines can be created, paused and deleted.")
+                step(2, "Come back here", "This window continues by itself.")
+            } else if kind == .existingHost {
+                fields
+            } else {
+                step(1, "Create access for Codex Remote", tokenHelp) {
+                    if let helpURL {
+                        Button { NSWorkspace.shared.open(helpURL) } label: {
+                            Label("Open \(name)", systemImage: "arrow.up.forward")
+                        }
+                    }
+                }
+                step(2, (descriptor?.credentialFields.count ?? 0) > 1 ? "Paste them here" : "Paste it here", "Kept in your Mac's keychain, never in a file.") { fields }
+            }
+
+            if needsLabel {
+                TextField("Name this account", text: $label, prompt: Text("Name, to tell it from your other \(name) account"))
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("Account name")
+            }
+
+            if let error {
+                Label {
+                    Text(error).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                }
+                .font(.callout)
+                .foregroundStyle(.red)
+            }
+
+            HStack(spacing: Theme.Space.normal) {
+                if verifying {
+                    ProgressView().controlSize(.small)
+                    Text(usesBrowser ? "Waiting for your browser…" : "Checking with \(name)…")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button("Cancel") { dismiss() }
-                Button(verifying ? "Checking…" : "Add") { Task { await add() } }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(verifying || !hasRequiredFields)
+                    .keyboardShortcut(.cancelAction)
+                Button(descriptor?.signIn?.buttonTitle ?? "Connect") {
+                    signInTask = Task { await add() }
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(verifying || !hasRequiredFields)
             }
-            .padding(.horizontal, 20).padding(.vertical, 12)
         }
+        .padding(Theme.Space.gutter + Theme.Space.tight)
         .frame(width: 460)
+        .fixedSize(horizontal: false, vertical: true)
+        // Closing the sheet has to stop waiting, or an approval given later in a forgotten
+        // tab would still add the account.
+        .onDisappear { signInTask?.cancel() }
+    }
+
+    /// One field explains itself in the first step; several each keep their own line.
+    private var tokenHelp: String {
+        let secrets = descriptor?.credentialFields ?? []
+        return secrets.count == 1 ? secrets[0].help : "Then copy across the values asked for below."
+    }
+
+    private var fields: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.normal) {
+            ForEach(descriptor?.credentialFields ?? []) { field in
+                VStack(alignment: .leading, spacing: Theme.Space.tight) {
+                    if (descriptor?.credentialFields.count ?? 0) > 1 {
+                        Text(field.label + (field.isOptional ? " (optional)" : "")).font(.callout)
+                    }
+                    Group {
+                        if field.style == .secret {
+                            SecureField(field.label, text: binding(field.key), prompt: Text(prompt(for: field)))
+                        } else {
+                            TextField(field.label, text: binding(field.key), prompt: Text(prompt(for: field)))
+                        }
+                    }
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel(field.label)
+                    if let note = note(for: field) {
+                        Text(note)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+        }
+    }
+
+    private func prompt(for field: CredentialField) -> String {
+        (descriptor?.credentialFields.count ?? 0) > 1 ? "" : field.label
+    }
+
+    private func note(for field: CredentialField) -> String? {
+        if let env = field.environmentVariable,
+           !(ProcessInfo.processInfo.environment[env] ?? "").isEmpty {
+            return "Found $\(env) in your shell. Leave this empty to use it."
+        }
+        return (descriptor?.credentialFields.count ?? 0) > 1 ? field.help : nil
+    }
+
+    private func step(_ number: Int, _ title: String, _ detail: String,
+                      @ViewBuilder content: () -> some View = { EmptyView() }) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.normal) {
+            Text("\(number)")
+                .font(.callout.weight(.semibold).monospacedDigit())
+                .foregroundStyle(.white)
+                .frame(width: 22, height: 22)
+                .background(Color.accentColor, in: .circle)
+            VStack(alignment: .leading, spacing: Theme.Space.snug) {
+                VStack(alignment: .leading, spacing: Theme.Space.hairline) {
+                    Text(title).font(.body.weight(.medium))
+                    Text(detail)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                content()
+            }
+        }
     }
 
     private var hasRequiredFields: Bool {
@@ -230,6 +385,13 @@ struct AddAccountSheet: View {
         error = nil
         defer { verifying = false }
 
+        if descriptor.signIn != nil {
+            let failure = await state.signIn(kind: kind, label: label.isEmpty ? descriptor.displayName : label,
+                                             renewing: renewing?.id)
+            if let failure { error = failure.isEmpty ? nil : failure } else { onConnected(); dismiss() }
+            return
+        }
+
         var secrets: [String: Secret] = [:]
         var plain: [String: String] = [:]
         for field in descriptor.credentialFields {
@@ -245,6 +407,7 @@ struct AddAccountSheet: View {
         // The manager verifies the credentials before it keeps them, so a bad token
         // surfaces here rather than halfway through a provision.
         if await state.addAccount(kind: kind, label: name, secrets: secrets, plainFields: plain) {
+            onConnected()
             dismiss()
         } else {
             error = state.banner?.message ?? "Could not verify those credentials."
@@ -257,10 +420,6 @@ struct AddAccountSheet: View {
 
 struct GeneralSettings: View {
     @EnvironmentObject private var state: AppState
-    @State private var basePort = ""
-    @State private var codexPin = ""
-    @State private var workspace = ""
-    @State private var pollSeconds = 15.0
 
     var body: some View {
         Form {
@@ -289,7 +448,7 @@ struct GeneralSettings: View {
                         }
                     } else {
                         HStack {
-                            Button("Update and restart") { state.installUpdate(release) }
+                            Button("Update and Restart") { state.installUpdate(release) }
                                 .buttonStyle(.borderedProminent)
                             Spacer()
                         }
@@ -302,7 +461,7 @@ struct GeneralSettings: View {
                         Text("\(release.version) — installed by Homebrew").monospacedDigit()
                     }
                     HStack {
-                        Button("Copy upgrade command") {
+                        Button("Copy Upgrade Command") {
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(UpdateChecker.homebrewUpgradeCommand, forType: .string)
                             state.banner = AppState.Banner(kind: .info, message: "Copied. Run it in a terminal.")
@@ -312,7 +471,7 @@ struct GeneralSettings: View {
 
                 default:
                     HStack {
-                        Button("Check for updates") { state.checkForUpdate() }
+                        Button("Check for Updates") { state.checkForUpdate() }
                             .disabled(state.isCheckingForUpdate)
                         if state.isCheckingForUpdate { ProgressView().controlSize(.small) }
                         Spacer()
@@ -327,37 +486,7 @@ struct GeneralSettings: View {
             } header: {
                 Text("Updates")
             } footer: {
-                Text("Checked against codexremote.io/latest.json, and the download is verified against the SHA-256 published there. This build is not notarised, so that checksum — not Apple — is what you are trusting.")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            Section {
-                Toggle("Let agents manage machines", isOn: Binding(
-                    get: { state.settings.mcpAllowWrites },
-                    set: { value in state.updateSettings { $0.mcpAllowWrites = value } }))
-                Toggle("Let agents destroy machines", isOn: Binding(
-                    get: { state.settings.mcpAllowDestroy },
-                    set: { value in state.updateSettings { $0.mcpAllowDestroy = value } }))
-                    .disabled(!state.settings.mcpAllowWrites)
-
-                HStack {
-                    Button("Copy setup command") {
-                        let binary = Bundle.main.url(forAuxiliaryExecutable: "codex-remote")?.path ?? "codex-remote"
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString("claude mcp add codex-remote -- \(binary) mcp serve",
-                                                       forType: .string)
-                        state.banner = AppState.Banner(kind: .info, message: "Copied. Run it in a terminal to connect your agent.")
-                    }
-                    Spacer()
-                }
-            } header: {
-                Text("Agent access")
-            } footer: {
-                Text("Codex Remote can run as an MCP server, so an agent can look at your machines — and, if you allow it, build and change them itself. Reading is always available once connected. Changing machines is off by default because these tools spend money on your cloud account, and destroying has its own switch because deleting the right machine is a worse mistake than creating the wrong one.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                SectionNote("Checked against codexremote.io/latest.json. A download is only installed if it matches the SHA-256 published there.")
             }
 
             Section("Codex desktop app") {
@@ -374,11 +503,11 @@ struct GeneralSettings: View {
                                  ? "No machines registered yet"
                                  : "In Codex: \(state.codexAppMachines.joined(separator: ", "))")
                             Text("Codex re-reads this list when it launches, so a newly added machine appears after you quit and reopen it.")
-                                .font(.caption2).foregroundStyle(.tertiary)
+                                .font(.caption).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer()
-                        Button("Sync now") { state.syncCodexApp() }
+                        Button("Sync Now") { state.syncCodexApp() }
                             .controlSize(.small)
                     }
                 } else {
@@ -395,7 +524,7 @@ struct GeneralSettings: View {
                              ? "Shell integration installed"
                              : "Shell integration not installed")
                         Text("Puts `codex-attach` and one launcher per machine on your PATH.")
-                            .font(.caption2).foregroundStyle(.tertiary)
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
                     if !state.shellIntegrationInstalled {
@@ -404,25 +533,106 @@ struct GeneralSettings: View {
                     }
                 }
             }
+        }
+        .formStyle(.grouped)
+        .showsBanner()
+    }
+}
 
+// MARK: - Agent access
+
+struct AgentAccessSettings: View {
+    @EnvironmentObject private var state: AppState
+
+    private var binary: String {
+        Bundle.main.url(forAuxiliaryExecutable: "codex-remote")?.path ?? "codex-remote"
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                connect("Claude Code", command: "claude mcp add codex-remote -- '\(binary)' mcp serve")
+                connect("Codex", command: "codex mcp add codex-remote -- '\(binary)' mcp serve")
+            } header: {
+                Text("Connect an agent")
+            } footer: {
+                SectionNote("Paste the command into a terminal once. The agent can then see your machines, their health and your providers' prices.")
+            }
+
+            Section {
+                permission("Create and change machines",
+                           "Creating a machine spends money on your cloud account. This also lets agents run commands on machines, pause them and send projects.",
+                           isOn: Binding(get: { state.settings.mcpAllowWrites },
+                                         set: { value in state.updateSettings { $0.mcpAllowWrites = value } }))
+                permission("Delete machines",
+                           "Deletes the server and everything on it. This cannot be undone.",
+                           isOn: Binding(get: { state.settings.mcpAllowDestroy && state.settings.mcpAllowWrites },
+                                         set: { value in state.updateSettings { $0.mcpAllowDestroy = value } }))
+                    .disabled(!state.settings.mcpAllowWrites)
+            } header: {
+                Text("What agents may do")
+            } footer: {
+                SectionNote("Applies to the agent's next request; nothing needs restarting.")
+            }
+        }
+        .formStyle(.grouped)
+        .showsBanner()
+    }
+
+    private func connect(_ name: String, command: String) -> some View {
+        LabeledContent(name) {
+            Button("Copy Command") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(command, forType: .string)
+                state.banner = AppState.Banner(kind: .info, message: "Copied. Run it in a terminal to connect \(name).")
+            }
+            .accessibilityLabel("Copy the command for \(name)")
+        }
+    }
+
+    private func permission(_ title: String, _ detail: String, isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) {
+            Text(title)
+            Text(detail)
+        }
+    }
+}
+
+// MARK: - Advanced
+
+struct AdvancedSettings: View {
+    @EnvironmentObject private var state: AppState
+    @State private var basePort = ""
+    @State private var codexPin = ""
+    @State private var workspace = ""
+    @State private var pollSeconds = 15.0
+    /// Until the saved values are in the fields, the empty ones must not be saved over them.
+    @State private var loaded = false
+    @FocusState private var focus: Field?
+
+    private enum Field { case workspace, codexPin, basePort }
+
+    var body: some View {
+        Form {
             Section("Defaults for new machines") {
-                TextField("Workspace path", text: $workspace)
-                    .onSubmit { state.updateSettings { $0.defaultWorkspacePath = workspace } }
+                TextField("Workspace path", text: $workspace, prompt: Text(MachineSpec.defaultWorkspacePath))
+                    .focused($focus, equals: .workspace)
+                    .onSubmit(save)
                 TextField("Pin Codex version", text: $codexPin, prompt: Text("latest"))
-                    .onSubmit {
-                        state.updateSettings { $0.codexVersionPin = codexPin.isEmpty ? nil : codexPin }
-                    }
+                    .focused($focus, equals: .codexPin)
+                    .onSubmit(save)
                     .help("npm version installed on each machine, e.g. 0.157.0. Blank installs the latest.")
             }
 
             Section("Networking") {
                 TextField("First local port", text: $basePort)
-                    .onSubmit {
-                        if let value = Int(basePort), value > 1024, value < 65000 {
-                            state.updateSettings { $0.basePort = value }
-                        }
-                    }
+                    .focused($focus, equals: .basePort)
+                    .onSubmit(save)
                     .help("Each machine gets the next free loopback port from here for its SSH tunnel.")
+                if validPort == nil {
+                    Text("Use a port from 1025 to 64999. Still using \(String(state.settings.basePort)).")
+                        .font(.caption).foregroundStyle(.red)
+                }
 
                 LabeledContent("Health check") {
                     VStack(alignment: .trailing, spacing: Theme.Space.hairline) {
@@ -443,24 +653,54 @@ struct GeneralSettings: View {
                 }
             }
 
+            RegistrySection()
+
             Section {
-                LabeledContent("Machine registry", value: Paths.machinesFile.path)
-                LabeledContent("SSH hosts", value: Paths.sshManagedFile.path)
-                LabeledContent("Launchers", value: Paths.binDir.path)
-                LabeledContent("SSH key", value: SSHKeyManager.defaultPrivateKeyURL.path)
+                LabeledContent("Machine list", value: (Paths.machinesFile.path as NSString).abbreviatingWithTildeInPath)
+                LabeledContent("SSH hosts", value: (Paths.sshConfig.path as NSString).abbreviatingWithTildeInPath)
+                LabeledContent("Launchers", value: (Paths.binDir.path as NSString).abbreviatingWithTildeInPath)
+                LabeledContent("SSH key", value: (SSHKeyManager.defaultPrivateKeyURL.path as NSString).abbreviatingWithTildeInPath)
             } header: {
                 Text("On disk")
             } footer: {
-                Text("Provider tokens and per-machine app-server tokens are in the login keychain, never in these files.")
-                    .font(.caption2).foregroundStyle(.tertiary)
+                SectionNote("Provider tokens and per-machine app-server tokens are in the login keychain, never in these files.")
             }
         }
         .formStyle(.grouped)
+        .showsBanner()
+        // Saved on the way out of a field, not only on Return: an edit that looks accepted
+        // and is then dropped when the window closes is worse than no field at all.
+        .onChange(of: focus) { save() }
+        .onDisappear(perform: save)
         .task {
             basePort = String(state.settings.basePort)
             codexPin = state.settings.codexVersionPin ?? ""
             workspace = state.settings.defaultWorkspacePath
             pollSeconds = Double(state.settings.healthPollSeconds)
+            loaded = true
+        }
+    }
+
+    private var validPort: Int? {
+        guard loaded else { return state.settings.basePort }
+        return Int(basePort.trimmingCharacters(in: .whitespaces)).flatMap { (1025..<65000).contains($0) ? $0 : nil }
+    }
+
+    private func save() {
+        guard loaded else { return }
+        let path = workspace.trimmingCharacters(in: .whitespaces)
+        let pin = codexPin.trimmingCharacters(in: .whitespaces)
+        var updated = state.settings
+        updated.defaultWorkspacePath = path.isEmpty ? MachineSpec.defaultWorkspacePath : path
+        updated.codexVersionPin = pin.isEmpty ? nil : pin
+        if let validPort { updated.basePort = validPort }
+        guard updated.defaultWorkspacePath != state.settings.defaultWorkspacePath
+                || updated.codexVersionPin != state.settings.codexVersionPin
+                || updated.basePort != state.settings.basePort else { return }
+        state.updateSettings { [updated] in
+            $0.defaultWorkspacePath = updated.defaultWorkspacePath
+            $0.codexVersionPin = updated.codexVersionPin
+            $0.basePort = updated.basePort
         }
     }
 }
@@ -502,11 +742,11 @@ struct RegistrySection: View {
                 Button("Check") { Task { await check() } }
                     .disabled(checking || draft.trimmingCharacters(in: .whitespaces).isEmpty)
                 if isDirty, found != nil {
-                    Button("Use this registry") { save() }
+                    Button("Use This Registry") { save() }
                         .buttonStyle(.borderedProminent)
                 }
                 if draft != official {
-                    Button("Reset to official") {
+                    Button("Reset to Official") {
                         draft = official
                         found = nil
                         problem = nil
@@ -541,16 +781,14 @@ struct RegistrySection: View {
                     .foregroundStyle(.secondary)
             }
         } header: {
-            Text("Registry")
+            Text("Provider registry")
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Clouds are data — OpenTofu HCL plus the environment their credentials map onto — so the catalogue is fetched rather than built in. Point this at your own registry for your own providers.")
-                Text("A registry supplies HCL that runs against your cloud credentials. Only use one you trust, the same way you would a Terraform module you are about to apply.")
+                Text("New clouds arrive here without an app update. Point this at your own registry to add private ones.")
+                Text("Only use a registry you trust. It decides what is created with the cloud accounts you connect to it.")
                 Link("Registry format", destination: URL(string: "https://github.com/PandelisZ/codex-remote/blob/main/docs/registry.md")!)
             }
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+            .noteStyle()
         }
         .task {
             draft = state.settings.providerRegistryURL
@@ -571,7 +809,16 @@ struct RegistrySection: View {
         problem = nil
         found = nil
         do {
-            found = try await RemoteProviderRegistry.shared.preview(url)
+            let document = try await RemoteProviderRegistry.shared.preview(url)
+            // Without its definition, a cloud's machines could no longer be managed or deleted.
+            let offered = Set(document.providers.map(\.id))
+            if let orphan = state.accounts.first(where: {
+                !ProviderRegistry.shared.isBuiltIn($0.kind) && !offered.contains($0.kind.rawValue)
+            }) {
+                problem = "This registry does not include \(orphan.kind.title), which your account \u{201C}\(orphan.label)\u{201D} uses. Remove that account first."
+            } else {
+                found = document
+            }
         } catch {
             problem = error.localizedDescription
         }
@@ -581,6 +828,10 @@ struct RegistrySection: View {
     private func save() {
         let url = draft.trimmingCharacters(in: .whitespaces)
         state.updateSettings { $0.providerRegistryURL = url }
-        loadedNote = "Saved. New machines can use these providers."
+        found = nil
+        Task {
+            await state.loadProviderRegistry(force: true)
+            loadedNote = "Saved. These clouds are in the list above."
+        }
     }
 }

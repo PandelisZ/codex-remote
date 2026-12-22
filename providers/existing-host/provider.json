@@ -1,0 +1,36 @@
+{
+  "$schema": "../schema.json",
+  "id": "existing-host",
+  "type": "custom",
+  "displayName": "Existing machine (SSH)",
+  "blurb": "A Linux box you already have. Codex Remote installs Codex on it and wires it up, but never creates or deletes anything.",
+  "credentials": [
+    {
+      "key": "address",
+      "label": "Host",
+      "help": "Hostname or IP Codex Remote should SSH to, e.g. 203.0.113.10 or build-box.example.com.",
+      "secret": false
+    },
+    {
+      "key": "user",
+      "label": "Login user",
+      "help": "SSH user with sudo-free root, or root itself. Defaults to root.",
+      "secret": false,
+      "optional": true
+    },
+    {
+      "key": "port",
+      "label": "SSH port",
+      "help": "Defaults to 22.",
+      "secret": false,
+      "optional": true
+    },
+    {
+      "key": "privateKeyPath",
+      "label": "Private key",
+      "help": "Path to the key that already authorises you on that host, e.g. ~/.ssh/id_ed25519. Leave blank to use Codex Remote's own key (you must install its public key yourself).",
+      "secret": false,
+      "optional": true
+    }
+  ]
+}

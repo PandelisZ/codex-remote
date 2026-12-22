@@ -1,138 +1,118 @@
 # Adding a provider
 
-A cloud is a `TofuModule`: a provider address, the HCL for one machine, and a list of
-credentials. No new Swift type, no API client, no request/response plumbing. That is what
-bundling OpenTofu buys — its provider ecosystem is the part Codex Remote would otherwise have to
-rewrite for every cloud.
+[CONTRIBUTING.md](../CONTRIBUTING.md#add-a-cloud) has the steps. This is the reference behind them.
 
-## 1. Write the module
+## Types
 
-```swift
-public extension TofuModule {
-    static let exoscale = TofuModule(
-        kind: ProviderKind("exoscale"),
-        displayName: "Exoscale",
-        blurb: "Exoscale instances in Europe. Needs an API key and secret.",
-        providerSource: "exoscale/exoscale",
-        providerVersion: "~> 0.59",
-        credentialFields: [
-            CredentialField(key: "apiKey", label: "API key",
-                            help: "Exoscale portal → IAM → API keys.",
-                            style: .secret, environmentVariable: "EXOSCALE_API_KEY"),
-            CredentialField(key: "apiSecret", label: "API secret",
-                            help: "The matching secret.",
-                            style: .secret, environmentVariable: "EXOSCALE_API_SECRET"),
-        ],
-        machineBody: """
-        resource "exoscale_ssh_key" "machine" {
-          name       = "codex-remote-${var.name}"
-          public_key = trimspace(var.ssh_public_key)
-        }
+`type` in `provider.json` says what does the work.
 
-        resource "exoscale_compute_instance" "machine" {
-          name        = var.name
-          zone        = var.region
-          type        = var.size
-          template_id = var.image
-          ssh_key     = exoscale_ssh_key.machine.name
-          user_data   = var.user_data
-          disk_size   = 50
-        }
+| Type | What you write | Reaches people |
+|---|---|---|
+| `opentofu` | `machine.tf`, and optionally `catalog.tf` | When the site deploys |
+| `custom` | A Swift client | With the next app release |
 
-        output "instance_id"   { value = exoscale_compute_instance.machine.id }
-        output "instance_name" { value = exoscale_compute_instance.machine.name }
-        output "public_ipv4"   { value = exoscale_compute_instance.machine.public_ip_address }
-        output "public_ipv6"   { value = "" }
-        output "private_ipv4"  { value = "" }
-        output "state"         { value = exoscale_compute_instance.machine.state }
-        """,
-        fallbackCapabilities: { /* regions, sizes, images */ },
-        environment: { _, secrets in
-            var environment: [String: String] = [:]
-            if let key = secrets["apiKey"] { environment["EXOSCALE_API_KEY"] = key.raw }
-            if let key = secrets["apiSecret"] { environment["EXOSCALE_API_SECRET"] = key.raw }
-            return environment
-        }
-    )
+Use `opentofu` whenever the cloud has an OpenTofu provider. An app that meets a type or a custom
+provider it does not have skips that one and keeps the rest.
+
+To add a third type, add a case to `ProviderType` and answer it in
+`ProviderRegistry.descriptor(for:)`.
+
+## provider.json
+
+[`providers/schema.json`](https://github.com/PandelisZ/codex-remote/blob/main/providers/schema.json)
+describes every field. The ones that need more than a description:
+
+**`id`** is the folder name. Every machine remembers it, so it can never change.
+
+**`credentials`** becomes the connect form. Write `help` for someone who has never opened the
+cloud's console: where to click, and which permissions to tick. A secret goes to the keychain.
+
+**`environment`** is only needed when a credential has to go somewhere other than its own
+`environmentVariable`. Values are templates:
+
+| Template | Becomes |
+|---|---|
+| `{{secret.token}}` | the secret credential with key `token` |
+| `{{field.projectID}}` | the non-secret credential with key `projectID` |
+| `{{request.region}}` | `name`, `region`, `size` or `image` of the machine being made |
+| `{{random}}` | 48 random characters, new for each machine |
+
+Credentials always travel in the environment. That keeps them out of the generated files and out
+of OpenTofu's state. If the provider insists on one in its own block, as Vultr does, declare it as
+a variable in `machine.tf` and pass it as `TF_VAR_<name>`.
+
+**`fallback`** fills the New Machine form when there is no `catalog.tf` or it cannot be read. List
+a few good choices rather than everything. Leave a price out rather than guess.
+
+## machine.tf
+
+It is given `var.name`, `var.region`, `var.size`, `var.image`, `var.ssh_public_key`,
+`var.user_data` and `var.tags`. Do not declare those. You can declare others: give each a default,
+or a value in `variables`.
+
+It has to output `instance_id`, `instance_name`, `public_ipv4`, `public_ipv6`, `private_ipv4` and
+`state`. Use `""` for one the cloud does not have.
+
+It has to:
+
+- create one Debian or Ubuntu machine with `systemd` and outbound internet access
+- let `var.ssh_public_key` log in, as root or as a user with password-free `sudo` (set `sshUser`)
+- let SSH through the firewall, if the cloud blocks it by default, as EC2 does
+- ignore later changes to the image and user data, or a new image would rebuild the machine:
+
+```hcl
+lifecycle {
+  ignore_changes = [image, user_data]
 }
 ```
 
-## 2. Register it
+## catalog.tf
 
-```swift
-// ProviderRegistry.init
-register(TofuRegistration.descriptor(for: .exoscale))
-```
+Data sources and outputs only. The names are fixed, so there is nothing to map. Do unit
+conversions here. [`providers/linode/catalog.tf`](https://github.com/PandelisZ/codex-remote/blob/main/providers/linode/catalog.tf)
+is a complete example.
 
-It now appears in the Add account menu, the New machine form, `codex-remote providers`, and
-the provisioning pipeline. The settings form is generated from `credentialFields` — there
-is no per-provider UI.
+| Output | Each item has |
+|---|---|
+| `regions` | `id`, `label`, `country` |
+| `sizes` | `id`, `label`, `vcpus`, `memory_gb`, `disk_gb`, `monthly_price`, `currency`, `regions`, `architecture` |
+| `images` | `id`, `label`, `architecture` |
 
-## 3. Validate it
+Only `id` is required, plus `vcpus` and `memory_gb` for sizes. A list you leave out keeps the
+fallback's.
 
-```bash
-codex-remote tofu validate --provider exoscale
-```
+## What is refused
 
-This downloads the provider plugin and checks the generated HCL against that provider's
-real schema. It creates nothing and costs nothing, and it is the only practical way to keep
-a dozen clouds honest without holding an account on each. Run it before you commit.
+OpenTofu runs on the user's Mac with their cloud credentials, so `provider check` and the app both
+refuse HCL that does more than describe a machine:
 
-## The contract
+- `provisioner`, which runs commands on the Mac
+- `file()`, `templatefile()` and the other functions that read its files
+- `module`, `terraform` and `provider` blocks
+- resources from any other OpenTofu provider, such as `null_resource` or `external`
+- `/* */` comments, which make the rest hard to check
 
-**Variables Codex Remote supplies** — `name`, `region`, `size`, `image`, `ssh_public_key`,
-`ssh_key_ids`, `user_data`, `tags`. Declare extras with `extraVariableDeclarations` and
-supply their values from `extraVariables`; a variable with neither a value nor a default
-stops the apply to prompt, and Codex Remote runs OpenTofu with input disabled.
+They also refuse an unpinned provider version, so a machine built today matches one built next
+month, and an `id` that belongs to a built-in cloud.
 
-**Outputs the module must produce** — `instance_id`, `instance_name`, `public_ipv4`,
-`public_ipv6`, `private_ipv4`, `state`. Optionally `region`, `size`, `image`.
-`TofuModuleContractTests` asserts all of this for every module.
-
-**Credentials travel in the environment**, never in the generated files, so they stay out
-of the workspace and out of the state file. If a provider marks its credential *required*
-in the provider block — Vultr does — take it as a variable and pass it as `TF_VAR_…`, which
-OpenTofu reads from the environment too.
-
-## Getting the SSH key onto the machine
-
-Two ways, and every module must do one of them:
-
-- `managesSSHKey: true` — the module creates the key resource from `var.ssh_public_key`.
-  This is the default and the simplest.
-- `managesSSHKey: false` — Codex Remote registers the key through that cloud's own API first and
-  passes the ids in `var.ssh_key_ids`. Hetzner and DigitalOcean need this, because both
-  reject a second upload of the same public key and Codex Remote installs one key everywhere.
+These checks do not make a stranger's registry safe. It still decides what is created in your
+cloud account, and OpenTofu downloads and runs the provider plugin it names.
 
 ## Pause and resume
 
-OpenTofu describes what should exist, not whether it is running, so there is no declarative
-way to power a machine off. A cloud gets a working pause switch only if Codex Remote also has a
-native API client for it, passed as the runtime delegate:
+OpenTofu describes what should exist, not whether it is switched on. A cloud gets a pause switch
+and live prices only if the app also has a Swift client for it, listed under `nativeClients` in
+[`ProviderRegistry.swift`](https://github.com/PandelisZ/codex-remote/blob/main/Sources/CodexRemoteKit/Providers/ProviderRegistry.swift).
+Hetzner, DigitalOcean and AWS have one. It is a good second contribution.
 
-```swift
-register(TofuRegistration.descriptor(for: .hetzner) { _, secrets in
-    HetznerProvider(token: secrets["token"]!)
-})
-```
+## Custom providers
 
-The delegate also answers status polling and populates the New machine form, both of which
-would otherwise wait on a provider plugin download. Without one, the module still creates
-and destroys machines and the UI simply shows no pause switch.
+A custom provider is a `ComputeProvider`. The template explains each method. Three things matter
+most, because they involve someone's money and data:
 
-## What the bootstrap assumes
+- `listInstances` returns only machines Codex Remote made. Label them when you create them.
+- `destroyInstance` succeeds if the machine is already gone, and leaves nothing that bills.
+- `power(.off)` keeps the disk, or throws `ProviderError.unsupported`.
 
-- Debian or Ubuntu with `apt` and `systemd`.
-- Login as root, or a user with password-free root — set `sshUser` if it is not `root`
-  (AWS uses `ubuntu`).
-- Outbound network for `apt` and `npm`.
-
-## Testing without spending money
-
-`MockProvider` implements `ComputeProvider` in memory and can be pointed at a host you
-already own, so the SSH half runs for real. `StaticHostProvider` is the shipping version of
-that idea: it creates nothing and refuses to power-cycle or delete, which is what you want
-when adopting a machine you did not make.
-
-`./Scripts/integration-test.sh` runs the whole post-create pipeline against a systemd
-Docker container.
+For a browser sign-in, create the `CustomProvider` with a `ProviderSignIn` and leave `credentials`
+empty. The app and the command line then show a sign-in button in place of the form.

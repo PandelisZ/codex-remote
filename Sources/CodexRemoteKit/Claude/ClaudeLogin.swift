@@ -22,6 +22,12 @@ public struct ClaudeLogin: Sendable {
         /// Where the machine is keeping the half-finished login.
         public let fifoPath: String
         public let logPath: String
+
+        public init(authorizeURL: URL, fifoPath: String, logPath: String) {
+            self.authorizeURL = authorizeURL
+            self.fifoPath = fifoPath
+            self.logPath = logPath
+        }
     }
 
     public enum Failure: LocalizedError {
