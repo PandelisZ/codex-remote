@@ -45,7 +45,7 @@ ssh devbox 'bash -lc "codex --version"'
 
 ## Does it keep working when my Mac sleeps?
 
-The server stays on, but this kind of connection belongs to your Mac's Codex app. To reach the same server from your phone, Codex has a separate remote control that dials out from the server. It is experimental on Linux. Codex Remote can turn it on and give you the pairing code. [How the two differ](../agents.md).
+The server stays on, but this kind of connection belongs to your Mac's Codex app. To reach the same server from your phone, Codex has a separate remote control that dials out from the server. It is experimental on Linux. Codex Remote can turn it on and give you the pairing code. [How Codex remote control works](../blog/codex-remote-control.md).
 
 Claude Code works the other way round and always dials out. See [how to run Claude Code on a remote server](claude-code-on-a-server.md).
 

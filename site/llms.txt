@@ -40,8 +40,15 @@ The user says "put Claude on a box in London". A reasonable sequence is `list_pr
 
 ## Guides and docs
 
-- [Run Claude Code on a remote server](https://codexremote.io/guides/claude-code-on-a-server/): the full setup by hand, common mistakes, and the automatic way
+- [Run Claude Code on a VPS](https://codexremote.io/guides/claude-code-on-a-server/): the full setup by hand, common mistakes, and the automatic way
 - [Run Codex on a remote server](https://codexremote.io/guides/codex-on-a-remote-server/): SSH config, sign-in, and why a host may not appear
+- [Claude Code Remote Control](https://codexremote.io/blog/claude-code-remote-control/): setup, using it from a phone, and fixes for its errors
+- [Codex vs Claude Code on a remote machine](https://codexremote.io/blog/codex-vs-claude-code-remote/): who connects to whom, and what follows from it
+- [Claude Code worktrees](https://codexremote.io/blog/claude-code-worktrees/): parallel sessions, .env files, what is still shared
+- [Codex remote control](https://codexremote.io/blog/codex-remote-control/): phone, SSH and the experimental Linux command
+- [Claude Code over SSH with tmux](https://codexremote.io/blog/claude-code-ssh-tmux/): keeping a session alive
+- [Claude Code sandbox or separate machine](https://codexremote.io/blog/claude-code-sandbox/): what each one contains
+- [Install Claude Code on Ubuntu](https://codexremote.io/blog/install-claude-code-ubuntu/): install, sign-in and common errors
 - [Changelog](https://codexremote.io/changelog/): every release, newest first ([feed](https://codexremote.io/changelog/feed.xml))
 - [Agents](https://codexremote.io/docs/agents.md): how Codex and Claude Code differ, and why each is wired the way it is
 - [MCP](https://codexremote.io/docs/mcp.md): the MCP server, its tools and permissions

@@ -16,3 +16,5 @@ app bundle for distribution.
 one boat machine out. It shows when WebGL or JavaScript is unavailable, and behind the
 share card (`og.png`, built by `Scripts/make-og.sh`) and the end of the page. No image
 generator was used.
+
+`blog/` holds the pictures for the blog posts, generated with Codex to match the homepage wall. Each post has a `.webp` for the page and a 1200×630 `.jpg` for link previews.

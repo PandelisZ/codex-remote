@@ -4,8 +4,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>How to run Claude Code on a remote server | Codex Remote</title>
-<meta name="description" content="Keep Claude Code running on a Linux server and reach it from the web or your phone. The full setup by hand, the mistakes to avoid, and a Mac app that does it for you.">
+<title>How to run Claude Code on a VPS | Codex Remote</title>
+<meta name="description" content="Keep Claude Code running on a VPS and reach it from your phone: install, sign-in, Remote Control as a service, and the mistakes to avoid.">
 <meta name="theme-color" content="#2a060e">
 <link rel="canonical" href="https://codexremote.io/guides/claude-code-on-a-server/">
 <meta property="og:url" content="https://codexremote.io/guides/claude-code-on-a-server/">
@@ -13,20 +13,20 @@
 <link rel="apple-touch-icon" href="/img/app-icon.png">
 <meta property="og:site_name" content="Codex Remote">
 <meta property="og:type" content="article">
-<meta property="og:title" content="How to run Claude Code on a remote server | Codex Remote">
-<meta property="og:description" content="Keep Claude Code running on a Linux server and reach it from the web or your phone. The full setup by hand, the mistakes to avoid, and a Mac app that does it for you.">
+<meta property="og:title" content="How to run Claude Code on a VPS | Codex Remote">
+<meta property="og:description" content="Keep Claude Code running on a VPS and reach it from your phone: install, sign-in, Remote Control as a service, and the mistakes to avoid.">
 <meta property="og:image" content="https://codexremote.io/img/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400;500;700;800&display=swap">
 <link rel="stylesheet" href="/css/page.css">
-<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "TechArticle", "headline": "How to run Claude Code on a remote server", "description": "Keep Claude Code running on a Linux server and reach it from the web or your phone. The full setup by hand, the mistakes to avoid, and a Mac app that does it for you.", "url": "https://codexremote.io/guides/claude-code-on-a-server/", "dateModified": "2026-12-22", "author": {"@type": "Organization", "name": "Codex Remote", "url": "https://codexremote.io/"}, "isPartOf": {"@id": "https://codexremote.io/#site"}, "about": {"@id": "https://codexremote.io/#app"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codexremote.io/"}, {"@type": "ListItem", "position": 2, "name": "Run Claude Code on a server", "item": "https://codexremote.io/guides/claude-code-on-a-server/"}]}]}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Article", "datePublished": "2026-12-22", "image": "https://codexremote.io/img/og.png", "headline": "How to run Claude Code on a VPS", "description": "Keep Claude Code running on a VPS and reach it from your phone: install, sign-in, Remote Control as a service, and the mistakes to avoid.", "url": "https://codexremote.io/guides/claude-code-on-a-server/", "dateModified": "2026-12-22", "author": {"@type": "Organization", "@id": "https://codexremote.io/#org", "name": "Codex Remote", "url": "https://codexremote.io/", "logo": "https://codexremote.io/img/app-icon.png", "sameAs": ["https://github.com/PandelisZ/codex-remote"], "description": "An independent open-source project. Not affiliated with OpenAI or Anthropic."}, "publisher": {"@id": "https://codexremote.io/#org"}, "isPartOf": {"@id": "https://codexremote.io/#site"}, "about": {"@id": "https://codexremote.io/#app"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codexremote.io/"}, {"@type": "ListItem", "position": 2, "name": "Run Claude Code on a server", "item": "https://codexremote.io/guides/claude-code-on-a-server/"}]}]}</script>
 </head>
 <body>
-<nav class="bar" aria-label="Main"><div class="in"><a class="home" href="/"><img src="/img/app-icon.png" width="34" height="34" alt="">Codex Remote</a><a href="/guides/claude-code-on-a-server/" aria-current="page">Guides</a><a href="/docs/">Docs</a><a href="/changelog/">Changelog</a><a href="https://github.com/PandelisZ/codex-remote">GitHub</a></div></nav>
-<div class="in read"><nav class="side" aria-label="Guides and docs"><b>Guides</b><ul><li><a href="/guides/claude-code-on-a-server/" aria-current="page">Run Claude Code on a server</a></li><li><a href="/guides/codex-on-a-remote-server/">Run Codex on a server</a></li></ul><b>Docs</b><ul><li><a href="/docs/agents/">Codex and Claude Code</a></li><li><a href="/docs/projects/">Sending a project</a></li><li><a href="/docs/mcp/">Agent access (MCP)</a></li><li><a href="/docs/adding-a-provider/">Adding a cloud</a></li><li><a href="/docs/registry/">Hosting a registry</a></li><li><a href="/docs/architecture/">Architecture</a></li></ul></nav><main><article><h1 id="how-to-run-claude-code-on-a-remote-server">How to run Claude Code on a remote server</h1>
-<p>To keep Claude Code running when your laptop is closed, run it on a server with <strong>Remote Control</strong>. The server connects out to Anthropic, and your sessions appear at claude.ai/code and in the Claude app on your phone. You need a Linux server with at least 4 GB of memory, a paid Claude plan, and a service that starts Claude again after a reboot.</p>
+<nav class="bar" aria-label="Main"><div class="in"><a class="home" href="/"><img src="/img/app-icon.png" width="34" height="34" alt="">Codex Remote</a><a href="/guides/claude-code-on-a-server/" aria-current="page">Guides</a><a href="/docs/">Docs</a><a href="/blog/">Blog</a><a href="/changelog/">Changelog</a><a href="https://github.com/PandelisZ/codex-remote">GitHub</a></div></nav>
+<div class="in read"><nav class="side" aria-label="Guides and docs"><b>Guides</b><ul><li><a href="/guides/claude-code-on-a-server/" aria-current="page">Run Claude Code on a server</a></li><li><a href="/guides/codex-on-a-remote-server/">Run Codex on a server</a></li></ul><b>Docs</b><ul><li><a href="/docs/agents/">Codex and Claude Code</a></li><li><a href="/docs/projects/">Sending a project</a></li><li><a href="/docs/mcp/">Agent access (MCP)</a></li><li><a href="/docs/adding-a-provider/">Adding a cloud</a></li><li><a href="/docs/registry/">Hosting a registry</a></li><li><a href="/docs/architecture/">Architecture</a></li></ul></nav><main><article><h1 id="how-to-run-claude-code-on-a-vps">How to run Claude Code on a VPS</h1>
+<p>To keep Claude Code running when your laptop is closed, run it on a VPS, which is a rented server, with <strong>Remote Control</strong>. The server connects out to Anthropic, and your sessions appear at claude.ai/code and in the Claude app on your phone. You need a Linux server with at least 4 GB of memory, a paid Claude plan, and a service that starts Claude again after a reboot.</p>
 <p>You can set that up by hand in the steps below, or have <a href="/">Codex Remote</a> do it from your Mac.</p>
 <h2 id="what-you-need">What you need</h2>
 <ul><li><strong>A server.</strong> Ubuntu 20.04 or later, or Debian 10 or later, with 4 GB of memory or more. Any cloud works, including Hetzner, AWS and DigitalOcean.</li><li><strong>A Claude plan with Remote Control.</strong> Anthropic includes it in its Pro, Max, Ultra, Team and Enterprise plans. An API key is not enough. On Team and Enterprise, an owner has to switch it on first.</li><li><strong>No open ports for Claude.</strong> It dials out, so the server only needs SSH for you.</li></ul>
@@ -37,9 +37,11 @@
 su - claude</code></pre>
 <p><strong>2. Install Claude Code.</strong> This is Anthropic's own installer.</p>
 <pre tabindex="0"><code>curl -fsSL https://claude.ai/install.sh | bash</code></pre>
-<p><strong>3. Sign in, and trust your project folder.</strong> Start Claude once in the folder you will work in. Open the link it prints on your own computer, then answer its first-run questions. Skip this and the service in the next step waits forever for answers nobody can give.</p>
+<p><strong>3. Sign in, and trust your project folder.</strong> Start Claude once in the folder you will work in. Open the link it prints on your own computer, answer its first-run questions, then leave with <code>/exit</code>. Next, start Remote Control once and answer its question too. Skip either one and the service in the next step waits forever for answers nobody can give.</p>
 <pre tabindex="0"><code>mkdir -p ~/work &amp;&amp; cd ~/work
-~/.local/bin/claude</code></pre>
+~/.local/bin/claude
+~/.local/bin/claude remote-control</code></pre>
+<p>When it shows an address, it works. Stop it with <code>Ctrl-C</code>.</p>
 <p><strong>4. Run it as a service.</strong> Go back to root with <code>exit</code>, and save this as <code>/etc/systemd/system/claude-remote.service</code>. The <code>script</code> command gives Claude the terminal it expects.</p>
 <pre tabindex="0"><code>[Unit]
 Description=Claude Code Remote Control
@@ -63,7 +65,13 @@ WantedBy=multi-user.target</code></pre>
 systemctl enable --now claude-remote</code></pre>
 <p>Open claude.ai/code. Your server should be there, ready for a new session.</p>
 <h2 id="mistakes-that-cost-an-evening">Mistakes that cost an evening</h2>
-<ul><li><strong>Copying your Mac's login to the server.</strong> It works at first. Then one of the two renews the login, and the other is signed out, because each renewal can only be used once. Sign in on the server itself.</li><li><strong>Leaving it in an SSH window.</strong> The process ends with the connection. <code>tmux</code> survives that, but not a reboot. A service survives both.</li><li><strong>Cloning a project and expecting it to run.</strong> Git leaves <code>.env</code> behind on purpose. Copy it separately.</li><li><strong>Copying <code>node_modules</code> from a Mac.</strong> Its native parts are built for macOS. Install again on the server.</li></ul>
+<ul><li><strong>Copying your Mac's login to the server.</strong> It works at first. Then one of the two renews the login, and the other is signed out, because each renewal can only be used once. Sign in on the server itself.</li><li><strong>Leaving it in an SSH window.</strong> The process ends with the connection. <code>tmux</code> survives that, but not a reboot. A service survives both.</li><li><strong>Running the server without a restart rule.</strong> After about ten minutes without a network, <code>claude remote-control</code> gives up and exits. <code>Restart=always</code> in the file above starts it again.</li><li><strong>Cloning a project and expecting it to run.</strong> Git leaves <code>.env</code> behind on purpose. Copy it separately.</li><li><strong>Copying <code>node_modules</code> from a Mac.</strong> Its native parts are built for macOS. Install again on the server.</li></ul>
+<h2 id="common-questions">Common questions</h2>
+<p><strong>How big should the VPS be?</strong> Anthropic asks for at least 4 GB of memory. Your own builds and tests come on top of that, so size it for them.</p>
+<p><strong>Can I start new sessions from my phone?</strong> Yes. Open the Code tab in the Claude app, choose the server, then choose the folder. <a href="/blog/claude-code-remote-control/">More about Remote Control</a>.</p>
+<p><strong>Can it run several sessions at once?</strong> Yes, 32 by default. They share one folder unless you add <code>--spawn worktree</code>. See <a href="/blog/claude-code-worktrees/">Claude Code worktrees</a>.</p>
+<p><strong>Is <code>tmux</code> enough?</strong> It is if you only work in a terminal. See <a href="/blog/claude-code-ssh-tmux/">Claude Code over SSH with tmux</a>.</p>
+<p><strong>Can I use an API key?</strong> Not with Remote Control. It needs a Claude plan.</p>
 <h2 id="or-let-codex-remote-do-it">Or let Codex Remote do it</h2>
 <p><a href="/">Codex Remote</a> is a free, open-source Mac app. It creates the server on your own cloud account, installs Claude Code under its own account, answers the first-run questions and runs it as a service. You approve one sign-in in your browser. It can also <a href="/docs/projects/">send your project</a> with its <code>.env</code> files, and pause the server on clouds that support it.</p>
 <pre tabindex="0"><code>brew install --cask pandelisz/tap/codex-remote</code></pre>
@@ -73,6 +81,6 @@ systemctl enable --now claude-remote</code></pre>
 <footer><div class="in"><div><b>One click to a working machine</b><pre><code>brew install --cask pandelisz/tap/codex-remote</code></pre>
 <p>Free and open source, for Apple silicon Macs on macOS 15 or later.</p>
 <p>Codex Remote is an independent project. It is not affiliated with, endorsed by or supported by OpenAI or Anthropic. Codex, ChatGPT, Claude and Claude Code are trademarks of their owners.</p></div>
-<nav aria-label="Project"><a href="/">Home</a><a href="/docs/">Docs</a><a href="/changelog/">Changelog</a><a href="https://github.com/PandelisZ/codex-remote">GitHub</a><a href="https://github.com/PandelisZ/codex-remote/issues">Issues</a></nav></div></footer>
+<nav aria-label="Project"><a href="/">Home</a><a href="/docs/">Docs</a><a href="/blog/">Blog</a><a href="/changelog/">Changelog</a><a href="https://github.com/PandelisZ/codex-remote">GitHub</a><a href="https://github.com/PandelisZ/codex-remote/issues">Issues</a></nav></div></footer>
 </body>
 </html>

@@ -18,8 +18,8 @@ NAME = "Codex Remote"
 # source, address, name in lists, title for search results, description
 GUIDES = [
     ("docs/guides/claude-code-on-a-server.md", "/guides/claude-code-on-a-server/", "Run Claude Code on a server",
-     "How to run Claude Code on a remote server",
-     "Keep Claude Code running on a Linux server and reach it from the web or your phone. The full setup by hand, the mistakes to avoid, and a Mac app that does it for you."),
+     "How to run Claude Code on a VPS",
+     "Keep Claude Code running on a VPS and reach it from your phone: install, sign-in, Remote Control as a service, and the mistakes to avoid."),
     ("docs/guides/codex-on-a-remote-server.md", "/guides/codex-on-a-remote-server/", "Run Codex on a server",
      "How to run Codex on a remote server over SSH",
      "Connect the Codex app to a remote server over SSH: the SSH config it reads, installing and signing in to Codex, and what to check when the host does not appear."),
@@ -38,7 +38,38 @@ DOCS = [
     ("docs/architecture.md", "/docs/architecture/", "Architecture", "How Codex Remote works",
      "How Codex Remote creates servers with OpenTofu, keeps SSH tunnels private, stores credentials, and avoids changing files it does not own."),
 ]
-PAGES = GUIDES + DOCS
+# as above, then the day it was published and what its picture shows. The picture is site/img/blog/<last part of the address>.webp
+POSTS = [
+    ("docs/blog/claude-code-remote-control.md", "/blog/claude-code-remote-control/", "Claude Code Remote Control",
+     "Claude Code Remote Control: setup, phone and fixes",
+     "Control Claude Code from your phone or browser. The three ways to turn it on, what stops it, how it differs from the web version, and fixes for common errors.",
+     "2026-12-22", "A cream server slab pulled out of a dark red wall, with a blank phone standing on it"),
+    ("docs/blog/codex-vs-claude-code-remote.md", "/blog/codex-vs-claude-code-remote/", "Codex vs Claude Code, remotely",
+     "Codex vs Claude Code on a remote machine",
+     "Codex connects in over SSH. Claude Code dials out. What that means for your phone, your sign-in, your ports and whether your Mac can be off.",
+     "2026-12-22", "Two cream server slabs side by side in a dark red wall, one cable going in and one going out"),
+    ("docs/blog/claude-code-worktrees.md", "/blog/claude-code-worktrees/", "Claude Code worktrees",
+     "Claude Code worktrees: run parallel sessions",
+     "Run several Claude Code sessions in one repository with git worktrees. How to start them, bring your .env files along, and what they still share.",
+     "2026-12-22", "Three thin cream slabs fanning out of one slot in a dark red wall"),
+    ("docs/blog/codex-remote-control.md", "/blog/codex-remote-control/", "Codex remote control",
+     "Codex remote control: phone, SSH and Linux",
+     "Use Codex from your phone, connect it to a server over SSH, or try the experimental Linux command. What each one does, and what to check when it fails.",
+     "2026-12-22", "A cream server slab joined by cables to a blank laptop and a blank phone"),
+    ("docs/blog/claude-code-ssh-tmux.md", "/blog/claude-code-ssh-tmux/", "Claude Code over SSH",
+     "Claude Code over SSH: keep it running with tmux",
+     "Use Claude Code on a server over SSH and keep it going when the connection drops. The tmux commands, signing in without a browser, and when to use a service.",
+     "2026-12-22", "An unplugged cable in front of a cream server slab whose green light is still on"),
+    ("docs/blog/claude-code-sandbox.md", "/blog/claude-code-sandbox/", "Claude Code sandbox",
+     "Claude Code sandbox, container or separate machine",
+     "What Claude Code's sandbox limits, what it leaves open, what --dangerously-skip-permissions really does, and when a separate machine is the better answer.",
+     "2026-12-22", "A cream server slab alone in a clear glass box, away from a dark red wall"),
+    ("docs/blog/install-claude-code-ubuntu.md", "/blog/install-claude-code-ubuntu/", "Install on Ubuntu",
+     "How to install Claude Code on Ubuntu",
+     "Install Claude Code on Ubuntu Desktop, Ubuntu Server or WSL with one command, sign in without a browser, and fix command not found and root errors.",
+     "2026-12-22", "A cream server slab about to slide into the one empty slot in a dark red wall"),
+]
+PAGES = GUIDES + DOCS + [p[:5] for p in POSTS]
 ADDRESS = {src: url for src, url, *_ in PAGES}
 
 esc = html.escape
@@ -87,6 +118,11 @@ def markdown(text, src):
             out.append('<pre tabindex="0"><code>' + esc("\n".join(lines[i + 1:end]), False) + "</code></pre>"); i = end + 1
         elif m := re.match(r"(#{1,4}) (.+)", line):
             n = len(m[1]); out.append(f'<h{n} id="{slug(m[2])}">{inline(m[2], src)}</h{n}>'); i += 1
+        elif line.startswith("> "):
+            quote = []
+            while i < len(lines) and lines[i].startswith(">"):
+                quote.append(lines[i].lstrip("> ").strip()); i += 1
+            out.append("<blockquote><p>" + inline(" ".join(quote), src) + "</p></blockquote>")
         elif line.startswith("|"):
             rows = []
             while i < len(lines) and lines[i].startswith("|"):
@@ -103,7 +139,7 @@ def markdown(text, src):
             out.append(f"<{tag}>" + "".join(f"<li>{inline(t, src)}</li>" for t in items) + f"</{tag}>")
         else:
             para = []
-            while i < len(lines) and lines[i].strip() and not re.match(r"```|#{1,4} |\|", lines[i]) and not (para and ITEM.match(lines[i])):
+            while i < len(lines) and lines[i].strip() and not re.match(r"```|#{1,4} |\||> ", lines[i]) and not (para and ITEM.match(lines[i])):
                 para.append(lines[i].strip()); i += 1
             out.append("<p>" + inline(" ".join(para), src) + "</p>")
     return "\n".join(out)
@@ -127,9 +163,9 @@ def crumbs(*steps):
         {"@type": "ListItem", "position": n, "name": name, "item": URL + path} for n, (name, path) in enumerate(steps, 1)]}
 
 
-def page(path, title, description, body, data="", extra="", current=""):
+def page(path, title, description, body, data="", extra="", current="", image="/img/og.png"):
     nav = "".join(f'<a href="{p}"{" aria-current=" + chr(34) + "page" + chr(34) if p == current else ""}>{n}</a>'
-                  for n, p in [("Guides", GUIDES[0][1]), ("Docs", "/docs/"), ("Changelog", "/changelog/"), ("GitHub", REPO)])
+                  for n, p in [("Guides", GUIDES[0][1]), ("Docs", "/docs/"), ("Blog", "/blog/"), ("Changelog", "/changelog/"), ("GitHub", REPO)])
     canonical = f'<link rel="canonical" href="{URL}{path}">\n<meta property="og:url" content="{URL}{path}">' if path else '<meta name="robots" content="noindex">'
     return f"""<!DOCTYPE html>
 <!-- Generated by Scripts/build-site.py. Edit the source, not this file. -->
@@ -147,7 +183,7 @@ def page(path, title, description, body, data="", extra="", current=""):
 <meta property="og:type" content="article">
 <meta property="og:title" content="{esc(title)}">
 <meta property="og:description" content="{esc(description)}">
-<meta property="og:image" content="{URL}/img/og.png">
+<meta property="og:image" content="{URL}{image}">
 <meta name="twitter:card" content="summary_large_image">
 {extra}<link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -161,7 +197,7 @@ def page(path, title, description, body, data="", extra="", current=""):
 <footer><div class="in"><div><b>One click to a working machine</b><pre><code>brew install --cask pandelisz/tap/codex-remote</code></pre>
 <p>Free and open source, for Apple silicon Macs on macOS 15 or later.</p>
 <p>{NAME} is an independent project. It is not affiliated with, endorsed by or supported by OpenAI or Anthropic. Codex, ChatGPT, Claude and Claude Code are trademarks of their owners.</p></div>
-<nav aria-label="Project"><a href="/">Home</a><a href="/docs/">Docs</a><a href="/changelog/">Changelog</a><a href="{REPO}">GitHub</a><a href="{REPO}/issues">Issues</a></nav></div></footer>
+<nav aria-label="Project"><a href="/">Home</a><a href="/docs/">Docs</a><a href="/blog/">Blog</a><a href="/changelog/">Changelog</a><a href="{REPO}">GitHub</a><a href="{REPO}/issues">Issues</a></nav></div></footer>
 </body>
 </html>
 """
@@ -170,7 +206,43 @@ def page(path, title, description, body, data="", extra="", current=""):
 def side(current):
     group = lambda name, pages: f"<b>{name}</b><ul>" + "".join(
         f'<li><a href="{u}"{" aria-current=" + chr(34) + "page" + chr(34) if u == current else ""}>{esc(n)}</a></li>' for _, u, n, *_ in pages) + "</ul>"
-    return f'<nav class="side" aria-label="Guides and docs">{group("Guides", GUIDES)}{group("Docs", DOCS)}</nav>'
+    return f'<nav class="side" aria-label="Guides and docs">{group("Guides", GUIDES)}{group("Blog", POSTS) if current.startswith("/blog/") else group("Docs", DOCS)}</nav>'
+
+
+def day(iso):
+    d = datetime.date.fromisoformat(iso)
+    return f'<time datetime="{iso}">{d.day} {d:%B %Y}</time>'
+
+
+ORG = {"@type": "Organization", "@id": URL + "/#org", "name": NAME, "url": URL + "/", "logo": URL + "/img/app-icon.png", "sameAs": [REPO],
+       "description": "An independent open-source project. Not affiliated with OpenAI or Anthropic."}
+
+
+def art(url, alt, eager=False):
+    name = url.strip("/").split("/")[-1]
+    return f'<img src="/img/blog/{name}.webp" width="1536" height="864" alt="{esc(alt)}"{"" if eager else chr(32) + "loading=" + chr(34) + "lazy" + chr(34)}>'
+
+
+def blog(files):
+    for src, url, name, title, description, published, alt in POSTS:
+        photo = "/img/blog/" + url.strip("/").split("/")[-1] + ".jpg"
+        post = {"@type": "BlogPosting", "headline": title, "description": description, "url": URL + url, "mainEntityOfPage": URL + url, "image": URL + photo,
+                "datePublished": published, "dateModified": max(published, changed(src)), "author": ORG, "publisher": {"@id": ORG["@id"]}, "isPartOf": {"@id": URL + "/#site"}}
+        text = markdown((ROOT / src).read_text(), src)
+        text = text.replace("</h1>", f'</h1><p class="when">{day(published)}</p><figure>{art(url, alt, True)}</figure>', 1)
+        body = f'<div class="in read">{side(url)}<main><article class="post">{text}<p class="source"><a href="{REPO}/blob/main/{src}">Improve this page on GitHub</a></p></article></main></div>'
+        files[url.strip("/") + "/index.html"] = page(url, f"{title} | {NAME}", description, body, ld(post, crumbs(("Home", "/"), ("Blog", "/blog/"), (name, url))), FEED, "/blog/", photo)
+    first, *rest = POSTS
+    card = lambda p, eager=False: f'<li><a href="{p[1]}">{art(p[1], p[6], eager)}<span><strong>{esc(p[3])}</strong><em>{esc(p[4])}</em>{day(p[5])}</span></a></li>'
+    files["blog/index.html"] = page("/blog/", f"Blog: Codex and Claude Code on remote machines | {NAME}",
+        "Tutorials for running Codex and Claude Code away from your laptop: Remote Control, SSH, tmux, worktrees, sandboxes and servers.",
+        f'<header class="top"><div class="in"><h1>Work from anywhere</h1><p>Tutorials for running Codex and Claude Code on machines that stay on.</p></div></header><main class="in"><ul class="posts">{card(first, True)}{"".join(map(card, rest))}</ul></main>',
+        ld({"@type": "Blog", "name": f"{NAME} blog", "url": URL + "/blog/", "publisher": ORG, "blogPost": [{"@type": "BlogPosting", "headline": p[3], "url": URL + p[1], "datePublished": p[5]} for p in POSTS]}, crumbs(("Home", "/"), ("Blog", "/blog/"))), FEED, "/blog/")
+    entries = "".join(f'  <entry>\n    <title>{esc(p[3])}</title>\n    <id>{URL}{p[1]}</id>\n    <link href="{URL}{p[1]}"/>\n    <updated>{p[5]}T12:00:00Z</updated>\n    <summary>{esc(p[4])}</summary>\n  </entry>\n' for p in POSTS)
+    files["blog/feed.xml"] = f'<?xml version="1.0" encoding="utf-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom">\n  <title>{NAME} blog</title>\n  <id>{URL}/blog/</id>\n  <link href="{URL}/blog/"/>\n  <link rel="self" href="{URL}/blog/feed.xml"/>\n  <updated>{max(p[5] for p in POSTS)}T12:00:00Z</updated>\n  <author><name>{NAME}</name></author>\n{entries}</feed>\n'
+
+
+FEED = f'<link rel="alternate" type="application/atom+xml" title="{NAME} blog" href="/blog/feed.xml">\n'
 
 
 def releases():
@@ -234,8 +306,8 @@ def home(items):
            "downloadUrl": REPO + "/releases/latest", "releaseNotes": URL + "/changelog/", "license": "https://opensource.org/license/mit",
            "image": URL + "/img/app-icon.png", "screenshot": URL + "/img/02-expanded.png", "isAccessibleForFree": True,
            "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "sameAs": [REPO]}
-    site = {"@type": "WebSite", "@id": URL + "/#site", "name": NAME, "alternateName": "codexremote.io", "url": URL + "/"}
-    for name, value in (("older", older), ("data", ld(site, app))):
+    site = {"@type": "WebSite", "@id": URL + "/#site", "name": NAME, "alternateName": "codexremote.io", "url": URL + "/", "publisher": {"@id": ORG["@id"]}}
+    for name, value in (("older", older), ("data", ld(ORG, site, app))):
         text, n = re.subn(rf"(<!-- generated:{name} -->).*?(<!-- /generated:{name} -->)", lambda m: f"{m[1]}\n{value}\n{m[2]}", text, flags=re.S)
         if n != 1:
             sys.exit(f"site/index.html: expected one generated:{name} block")
@@ -248,10 +320,10 @@ def build():
         sys.exit(f"CHANGELOG.md starts at {items[0][0]} but VERSION is {version}. Add an entry for {version} first.")
     files["index.html"] = home(items)
     files["changelog/index.html"], files["changelog/feed.xml"] = changelog_page(items), feed(items)
-    for src, url, name, title, description in PAGES:
+    for src, url, name, title, description in GUIDES + DOCS:
         guide = url.startswith("/guides/")
-        article = {"@type": "TechArticle", "headline": title, "description": description, "url": URL + url, "dateModified": changed(src),
-                   "author": {"@type": "Organization", "name": NAME, "url": URL + "/"}, "isPartOf": {"@id": URL + "/#site"}, "about": {"@id": URL + "/#app"}}
+        article = {"@type": "Article" if guide else "TechArticle", "datePublished": "2026-12-22", "image": URL + "/img/og.png", "headline": title, "description": description, "url": URL + url, "dateModified": changed(src),
+                   "author": ORG, "publisher": {"@id": ORG["@id"]}, "isPartOf": {"@id": URL + "/#site"}, "about": {"@id": URL + "/#app"}}
         trail = crumbs(("Home", "/"), (name, url)) if guide else crumbs(("Home", "/"), ("Docs", "/docs/"), (name, url))
         body = f'<div class="in read">{side(url)}<main><article>{markdown((ROOT / src).read_text(), src)}<p class="source"><a href="{REPO}/blob/main/{src}">Improve this page on GitHub</a></p></article></main></div>'
         files[url.strip("/") + "/index.html"] = page(url, f"{title} | {NAME}", description, body, ld(article, trail), current=GUIDES[0][1] if guide else "/docs/")
@@ -259,9 +331,10 @@ def build():
     files["docs/index.html"] = page("/docs/", f"Documentation | {NAME}", f"Guides and reference for {NAME}: running Codex and Claude Code on your own servers, sending projects, agent access over MCP, and adding clouds.",
         f'<div class="in read">{side("/docs/")}<main><article><h1>Documentation</h1><p>How to put Codex and Claude Code on your own servers, with {NAME} or by hand.</p><h2 id="guides">Guides</h2>{rows(GUIDES)}<h2 id="reference">Reference</h2>{rows(DOCS)}</article></main></div>',
         ld(crumbs(("Home", "/"), ("Docs", "/docs/"))), current="/docs/")
+    blog(files)
     files["404.html"] = page("", f"Page not found | {NAME}", "This page does not exist.",
         '<div class="in read"><main><article><h1>There is no machine here</h1><p>This page does not exist, or it has moved. Try the <a href="/">homepage</a>, the <a href="/docs/">docs</a> or the <a href="/changelog/">changelog</a>.</p></article></main></div>')
-    dated = [("/", changed("site/index.html", "CHANGELOG.md")), ("/changelog/", changed("CHANGELOG.md")), ("/docs/", changed("docs"))] + [(u, changed(s)) for s, u, *_ in PAGES]
+    dated = [("/", changed("site/index.html", "CHANGELOG.md")), ("/changelog/", changed("CHANGELOG.md")), ("/docs/", changed("docs")), ("/blog/", changed("docs/blog"))] + [(u, changed(s)) for s, u, *_ in PAGES]
     files["sitemap.xml"] = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + "".join(f"  <url><loc>{URL}{u}</loc><lastmod>{d}</lastmod></url>\n" for u, d in dated) + "</urlset>\n"
     files["robots.txt"] = f"# Everyone is welcome, AI assistants included. A summary for them is at {URL}/llms.txt\nUser-agent: *\nAllow: /\n\nSitemap: {URL}/sitemap.xml\n"
     return files
