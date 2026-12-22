@@ -1,8 +1,8 @@
 {
-  "version": "0.6.0",
-  "url": "https://github.com/PandelisZ/codex-remote/releases/download/v0.6.0/CodexRemote-0.6.0.zip",
-  "sha256": "b0a0d312f6c7cc45b74ac8f39b99e0de84c39141f5bbe59724d3e3e94f7bb747",
-  "notes": "Sign in and go, and an app that shows you what is happening.\n\nNew\n- boat.dev: sign in with your browser, no token to paste.\n- A simpler first run: pick a cloud by its logo and follow two short steps.\n- Watch each step while a machine is being built.\n- Agents can manage machines while the app is open, with their own settings page.\n- Add your own cloud: each one is now a small folder with a template and a checker.\n\nImproved\n- A machine with a problem says what is wrong, next to the button that addresses it.\n- Clouds from a hosted provider registry now appear in the app.\n- Return no longer deletes a server; deleting takes a deliberate click.\n\nFull changelog: https://github.com/PandelisZ/codex-remote/blob/main/CHANGELOG.md",
-  "publishedAt": "2026-12-22T12:35:39Z",
+  "version": "0.6.1",
+  "url": "https://github.com/PandelisZ/codex-remote/releases/download/v0.6.1/CodexRemote-0.6.1.zip",
+  "sha256": "88eaad0d157c3b19189d58ab103bd08c437494b4560878f652a2cfc70ac092f7",
+  "notes": "On 0.6.0 or earlier, Update cannot finish by itself: click Update, then quit Codex Remote straight away. It reopens as 0.6.1. After this, updates are automatic.\n\nNew\n- Automatic updates. New versions download in the background and go in the next time the app opens, or when you choose Restart to Update. It never restarts by itself, and you can turn it off in Settings.\n- Copies installed with Homebrew update themselves too.\n\nFixed\n- The Update button downloaded the new version but never installed it.\n\nSecurity\n- An update is only installed if it is signed by Codex Remote's developer.\n\nWith Homebrew: brew upgrade --cask pandelisz/tap/codex-remote\n\nFull changelog: https://codexremote.io/changelog/",
+  "publishedAt": "2026-12-22T18:38:32Z",
   "minimumSystemVersion": "15.0"
 }

@@ -7,6 +7,19 @@
   <updated>2026-12-22T12:00:00Z</updated>
   <author><name>Codex Remote</name></author>
   <entry>
+    <title>Codex Remote 0.6.1</title>
+    <id>https://codexremote.io/changelog/#v0.6.1</id>
+    <link href="https://codexremote.io/changelog/#v0.6.1"/>
+    <updated>2026-12-22T12:00:00Z</updated>
+    <content type="html">&lt;p&gt;&lt;strong&gt;The app keeps itself up to date.&lt;/strong&gt;&lt;/p&gt;
+&lt;h3 id=&quot;new&quot;&gt;New&lt;/h3&gt;
+&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Automatic updates.&lt;/strong&gt; New versions download in the background and go in the next time the app opens, or when you choose Restart to Update. The app never restarts by itself. You can turn this off in Settings, under General.&lt;/li&gt;&lt;li&gt;Copies installed with Homebrew update themselves too.&lt;/li&gt;&lt;/ul&gt;
+&lt;h3 id=&quot;fixed&quot;&gt;Fixed&lt;/h3&gt;
+&lt;ul&gt;&lt;li&gt;&lt;strong&gt;The Update button works.&lt;/strong&gt; It downloaded the new version, then never restarted, so nothing was installed. If you have 0.6.0 or earlier, update once by hand: run &lt;code&gt;brew upgrade --cask pandelisz/tap/codex-remote&lt;/code&gt;, or download the new version.&lt;/li&gt;&lt;/ul&gt;
+&lt;h3 id=&quot;security&quot;&gt;Security&lt;/h3&gt;
+&lt;ul&gt;&lt;li&gt;An update is only installed if it is signed by Codex Remote&#x27;s developer. Before, only its checksum was checked.&lt;/li&gt;&lt;/ul&gt;</content>
+  </entry>
+  <entry>
     <title>Codex Remote 0.6.0</title>
     <id>https://codexremote.io/changelog/#v0.6.0</id>
     <link href="https://codexremote.io/changelog/#v0.6.0"/>
