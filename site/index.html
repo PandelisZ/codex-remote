@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Codex Remote: one click to a working machine</title>
-<meta name="description" content="A Mac menu bar app that creates a server on your own cloud and sets up Codex and Claude Code on it. Free and open source.">
+<title>Codex Remote: run Codex and Claude Code on your own cloud</title>
+<meta name="description" content="A free, open-source Mac app that creates a server on Hetzner, AWS, DigitalOcean or another cloud you use, and sets up Codex and Claude Code on it in one click.">
 <meta name="theme-color" content="#2a060e">
 <link rel="icon" type="image/png" href="img/app-icon.png">
 <link rel="apple-touch-icon" href="img/app-icon.png">
@@ -25,6 +25,10 @@
 <meta name="twitter:title" content="Codex Remote: one click to a working machine">
 <meta name="twitter:description" content="A Mac menu bar app that creates a server on your own cloud and sets up Codex and Claude Code on it. Free and open source.">
 <meta name="twitter:image" content="https://codexremote.io/img/og.png">
+<link rel="alternate" type="application/atom+xml" title="Codex Remote releases" href="/changelog/feed.xml">
+<!-- generated:data -->
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://codexremote.io/#site", "name": "Codex Remote", "alternateName": "codexremote.io", "url": "https://codexremote.io/"}, {"@type": "SoftwareApplication", "@id": "https://codexremote.io/#app", "name": "Codex Remote", "url": "https://codexremote.io/", "description": "A Mac menu bar app that creates a server on your own cloud account and sets up Codex and Claude Code on it.", "applicationCategory": "DeveloperApplication", "operatingSystem": "macOS 15 or later, Apple silicon", "softwareVersion": "0.6.0", "datePublished": "2026-09-27", "dateModified": "2026-12-22", "downloadUrl": "https://github.com/PandelisZ/codex-remote/releases/latest", "releaseNotes": "https://codexremote.io/changelog/", "license": "https://opensource.org/license/mit", "image": "https://codexremote.io/img/app-icon.png", "screenshot": "https://codexremote.io/img/02-expanded.png", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "sameAs": ["https://github.com/PandelisZ/codex-remote"]}]}</script>
+<!-- /generated:data -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400;500;700;800&display=swap">
@@ -117,6 +121,10 @@ code { font-family: var(--mono); font-size: .88em; } button { font: inherit; col
 .old summary { cursor: pointer; padding: 18px 0; display: flex; gap: 20px; align-items: baseline; font-weight: 700; font-size: 21px; list-style: none; } .old summary::-webkit-details-marker { display: none; } .old summary span { font-weight: 400; font-size: 17px; } .old summary svg { width: 18px; height: 18px; margin-left: auto; align-self: center; transition: rotate .25s; } .old [open] summary svg { rotate: 45deg; }
 .old details ul { padding: 0 0 24px 20px; list-style: disc; max-width: 68ch; } .new .all { margin-top: 28px; font-weight: 700; }
 
+/* Questions */
+.ask { padding-block: var(--gap); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: clamp(28px, 6vw, 88px); }
+.ask h3 { border-top: 1px solid var(--line); padding-top: 22px; margin-bottom: 8px; } .ask p { padding-bottom: 26px; max-width: 62ch; color: var(--soft); } .ask a { color: var(--ink); }
+
 /* Close */
 .end { background: var(--night); color: var(--cream); padding-bottom: 44px; }
 .last { background: linear-gradient(to right, rgb(42 6 14 / .72), rgb(42 6 14 / .5) 36%, transparent 54%), url(img/wall.webp) 50% 46% / cover; padding-block: clamp(120px, 15vw, 230px); }
@@ -130,7 +138,7 @@ footer { padding-top: 40px; display: grid; grid-template-columns: minmax(0, 1.7f
   .hero::before { background: linear-gradient(rgb(42 6 14 / .8), rgb(42 6 14 / .62) 480px, transparent 640px), linear-gradient(to top, rgb(42 6 14 / .8), transparent 190px); }
 }
 @media (max-width: 900px) {
-  .list, .build, .fix, .agents .top, .own { grid-template-columns: minmax(0, 1fr); } .fix figure { order: 2; }
+  .list, .build, .fix, .agents .top, .own, .ask { grid-template-columns: minmax(0, 1fr); } .fix figure { order: 2; }
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .may { grid-template-columns: minmax(0, 1fr); }
   .may li:first-child { border-radius: 16px 16px 0 0; } .may li:last-child { border-radius: 0 0 16px 16px; }
   .chores table, .chores tbody, .chores tr, .chores td, .chores tbody th { display: block; width: auto; } .chores thead { display: none; } .chores tr { border-top: 1px solid var(--line); padding-block: 22px; } .chores td, .chores tbody th { border: 0; padding: 0 0 10px; } .chores td::before { content: attr(data-l) ": "; font-weight: 700; }
@@ -144,7 +152,7 @@ footer { padding-top: 40px; display: grid; grid-template-columns: minmax(0, 1.7f
   .cmd { padding-left: 14px; width: 100%; } .cmd code { font-size: 14px; flex: 1; } .cmd button { min-width: 72px; padding-inline: 12px; }
   .list dl div { grid-template-columns: minmax(0, 1fr); gap: 2px; } .build { margin-inline: -8px; } .may li { padding-block: 22px; }
 }
-@media (max-width: 370px) { .maker { padding-top: 520px; } .bar a[href='#new'] { display: none; } }
+@media (max-width: 370px) { .maker { padding-top: 520px; } .bar .log { display: none; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
 </style>
 <noscript><style>.maker, .hero canvas { display: none; } .hero { background: var(--night) url(img/wall.webp) 50% 50% / cover; }</style></noscript>
@@ -156,7 +164,8 @@ footer { padding-top: 40px; display: grid; grid-template-columns: minmax(0, 1.7f
     <b><img src="img/app-icon.png" width="36" height="36" alt="">Codex Remote</b>
     <a class="opt" href="#agents">Agents</a>
     <a class="opt" href="#clouds">Clouds</a>
-    <a href="#new">What&rsquo;s new</a>
+    <a class="opt" href="/docs/">Docs</a>
+    <a class="log" href="/changelog/">Changelog</a>
     <a href="https://github.com/PandelisZ/codex-remote">GitHub</a>
   </nav>
   <div class="in pitch">
@@ -264,7 +273,7 @@ footer { padding-top: 40px; display: grid; grid-template-columns: minmax(0, 1.7f
       <div>
         <p class="lead">A cloud is one folder: a description, a logo and a little OpenTofu. A built-in checker tells you what is left to do, and most need no Swift. Start from a copy of the repository:</p>
         <div class="cmd "><code id="provider">swift run codex-remote provider new my-cloud --source namespace/name</code><button type="button" data-copy="#provider" aria-label="Copy the command that adds a cloud">Copy</button></div>
-        <p><a href="https://github.com/PandelisZ/codex-remote/blob/main/CONTRIBUTING.md">Read the contributor guide</a>, or <a href="https://github.com/PandelisZ/codex-remote/blob/main/docs/registry.md">host a private list</a> for your team or homelab.</p>
+        <p><a href="https://github.com/PandelisZ/codex-remote/blob/main/CONTRIBUTING.md">Read the contributor guide</a>, or <a href="/docs/registry/">host a private list</a> for your team or homelab.</p>
       </div>
     </div>
   </div>
@@ -285,16 +294,35 @@ footer { padding-top: 40px; display: grid; grid-template-columns: minmax(0, 1.7f
       <li><h3>Settings that make sense</h3><p>Providers, General, Agent Access and Advanced each have their own page.</p></li>
     </ul>
     <div class="old">
-      <details><summary>0.5.2 <span>28 September 2026</span><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2v14M2 9h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></summary><ul><li>The standalone window uses the native macOS title bar and toolbar.</li><li>A cleaner first-run layout.</li></ul></details>
-      <details><summary>0.5.1 <span>28 September 2026</span><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2v14M2 9h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></summary><ul><li>The keychain no longer asks for your password on every launch.</li><li>Faster setup: Codex installs from its prebuilt binary, 5 to 8 seconds where the npm route took about 97 on the same machine.</li><li>Extra packages and setup scripts run after the machine is ready instead of holding it up.</li><li>Removing a machine deletes the server Codex Remote created, so nothing keeps billing unseen.</li><li>Codex starts on images that do not log in as root, and a stale OpenTofu workspace repairs itself.</li></ul></details>
-      <details><summary>0.5.0 <span>27 September 2026</span><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2v14M2 9h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></summary><ul><li>Signed with a Developer ID and notarised by Apple, so downloads open normally.</li><li>AWS works from start to finish.</li><li>A real app icon.</li></ul></details>
-      <details><summary>0.4.1 <span>27 September 2026</span><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2v14M2 9h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></summary><ul><li>OpenTofu installs where the app looks for it.</li></ul></details>
-      <details><summary>0.4.0 <span>27 September 2026</span><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2v14M2 9h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></summary><ul><li>Codex Remote keeps its files in <code>~/.codex-remote</code> rather than inside Codex's own folder, and moves existing ones across.</li></ul></details>
-      <details><summary>0.3.0 <span>27 September 2026</span><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2v14M2 9h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></summary><ul><li>Finds the projects you already work on in Codex and Claude Code, ready to send to a machine.</li><li>The app keeps itself up to date.</li><li>A direct download for people who do not use Homebrew.</li></ul></details>
-      <details><summary>0.2.0 <span>27 September 2026</span><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2v14M2 9h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></summary><ul><li>An MCP server, so agents can build and manage their own machines within limits you set.</li><li><code>codex-remote push</code> puts a project on a machine, including the <code>.env</code> files a clone leaves behind.</li><li>Provider definitions can be fetched by URL, pinned to a hash.</li></ul></details>
-      <details><summary>0.1.0 <span>27 September 2026</span><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2v14M2 9h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></summary><ul><li>The first release: a menu bar app that builds a cloud machine for Codex, Claude Code, or both.</li></ul></details>
+<!-- generated:older -->
+<details><summary>0.5.2 <span>28 September 2026</span><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2v14M2 9h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></summary><ul><li>The standalone window uses the native macOS title bar and toolbar.</li><li>A cleaner first-run layout.</li></ul></details>
+<details><summary>0.5.1 <span>28 September 2026</span><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2v14M2 9h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></summary><ul><li>The keychain no longer asks for your password on every launch.</li><li>Faster setup: Codex installs from its prebuilt binary, 5 to 8 seconds where the npm route took about 97 on the same machine.</li><li>Extra packages and setup scripts run after the machine is ready instead of holding it up.</li><li>Removing a machine deletes the server Codex Remote created, so nothing keeps billing unseen.</li><li>Codex starts on images that do not log in as root, and a stale OpenTofu workspace repairs itself.</li></ul></details>
+<details><summary>0.5.0 <span>27 September 2026</span><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2v14M2 9h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></summary><ul><li>Signed with a Developer ID and notarised by Apple, so downloads open normally.</li><li>AWS works from start to finish.</li><li>A real app icon.</li></ul></details>
+<details><summary>0.4.1 <span>27 September 2026</span><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2v14M2 9h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></summary><ul><li>OpenTofu installs where the app looks for it.</li></ul></details>
+<details><summary>0.4.0 <span>27 September 2026</span><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2v14M2 9h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></summary><ul><li>Codex Remote keeps its files in <code>~/.codex-remote</code> rather than inside Codex's own folder, and moves existing ones across.</li></ul></details>
+<details><summary>0.3.0 <span>27 September 2026</span><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2v14M2 9h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></summary><ul><li>Finds the projects you already work on in Codex and Claude Code, ready to send to a machine.</li><li>The app keeps itself up to date.</li><li>A direct download for people who do not use Homebrew.</li></ul></details>
+<details><summary>0.2.0 <span>27 September 2026</span><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2v14M2 9h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></summary><ul><li>An MCP server, so agents can build and manage their own machines within limits you set.</li><li><code>codex-remote push</code> puts a project on a machine, including the <code>.env</code> files a clone leaves behind.</li><li>Provider definitions can be fetched by URL, pinned to a hash.</li></ul></details>
+<details><summary>0.1.0 <span>27 September 2026</span><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2v14M2 9h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></summary><ul><li>The first release: a menu bar app that builds a cloud machine for Codex, Claude Code, or both.</li></ul></details>
+<!-- /generated:older -->
     </div>
-    <p class="all"><a href="https://github.com/PandelisZ/codex-remote/blob/main/CHANGELOG.md">Read the full changelog</a></p>
+    <p class="all"><a href="/changelog/">Read the full changelog</a></p>
+  </div>
+</section>
+<section class="in ask" id="questions">
+  <h2>Fair questions</h2>
+  <div>
+    <h3>What is Codex Remote?</h3>
+    <p>A free, open-source Mac app. It creates a server on your own cloud account, installs Codex and Claude&nbsp;Code on it, and connects it to the apps you already use. It lives in the menu bar.</p>
+    <h3>Is it made by OpenAI or Anthropic?</h3>
+    <p>No. It is an independent project, and it isn&rsquo;t connected to other apps with similar names.</p>
+    <h3>Do my agents keep working when I close my Mac?</h3>
+    <p>Claude&nbsp;Code does. It runs as a service on the server, starts again after a reboot, and you can pick it up on the web or your phone. A Codex session opened over SSH belongs to your Mac&rsquo;s Codex app. <a href="/docs/agents/">How the two differ</a>.</p>
+    <h3>What does it cost?</h3>
+    <p>Codex Remote is free. You pay your cloud for the server, and you need your own Codex or Claude account.</p>
+    <h3>Where do my cloud keys go?</h3>
+    <p>Into your Mac&rsquo;s login keychain. There is no Codex Remote service or account, so your keys never pass through us.</p>
+    <h3>Can I set this up myself instead?</h3>
+    <p>Yes, and we wrote down how: <a href="/guides/claude-code-on-a-server/">Claude&nbsp;Code on a server</a> and <a href="/guides/codex-on-a-remote-server/">Codex on a server</a>.</p>
   </div>
 </section>
 </main>
@@ -314,7 +342,8 @@ footer { padding-top: 40px; display: grid; grid-template-columns: minmax(0, 1.7f
       <nav aria-label="Project">
         <a href="https://github.com/PandelisZ/codex-remote">GitHub</a>
         <a href="https://github.com/PandelisZ/codex-remote/releases">Releases</a>
-        <a href="https://github.com/PandelisZ/codex-remote/blob/main/docs/agents.md">Documentation</a>
+        <a href="/docs/">Documentation</a>
+        <a href="/changelog/">Changelog</a>
         <a href="https://github.com/PandelisZ/codex-remote/issues">Issues</a>
       </nav>
     </footer>

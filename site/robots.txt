@@ -1,0 +1,5 @@
+# Everyone is welcome, AI assistants included. A summary for them is at https://codexremote.io/llms.txt
+User-agent: *
+Allow: /
+
+Sitemap: https://codexremote.io/sitemap.xml

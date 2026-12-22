@@ -1,6 +1,6 @@
 # Codex Remote
 
-> A macOS menu bar app that turns a cloud account into remote Codex and Claude Code machines. You give it a provider token; it creates the server with OpenTofu, installs the agents, and wires each one up the way it expects to be reached. Open source, MIT, not affiliated with OpenAI or Anthropic.
+> A macOS menu bar app that turns a cloud account into remote Codex and Claude Code machines. You give it a cloud token, or sign in to boat; it creates the server, installs the agents, and wires each one up the way it expects to be reached. Open source, MIT, not affiliated with OpenAI or Anthropic, or with other apps that have similar names.
 
 The two agents are reached in opposite directions, which is most of why this exists. The Codex desktop app SSHes **out** to a machine and starts `codex app-server` there, so the machine has to appear in `~/.ssh/config` as a concrete host. Claude Code dials **out** from the machine to Anthropic and turns up in the user's account, so the machine needs a signed-in `claude remote-control` daemon instead. Codex Remote sets up whichever the user asked for and keeps both working across reboots.
 
@@ -38,17 +38,18 @@ Read these before acting:
 
 The user says "put Claude on a box in London". A reasonable sequence is `list_providers` to see what they have configured, `list_sizes` with the region they want, then tell them what it will cost and wait for a yes before `create_machine`. Poll `machine_status` until its stage is Ready. `sync_project` if they want their code on it.
 
-## Docs
+## Guides and docs
 
-- [README](https://github.com/PandelisZ/codex-remote#readme): what it is, install, and the CLI
-- [Architecture](https://codexremote.io/docs/architecture.md): how provisioning, tunnels and state fit together
+- [Run Claude Code on a remote server](https://codexremote.io/guides/claude-code-on-a-server/): the full setup by hand, common mistakes, and the automatic way
+- [Run Codex on a remote server](https://codexremote.io/guides/codex-on-a-remote-server/): SSH config, sign-in, and why a host may not appear
+- [Changelog](https://codexremote.io/changelog/): every release, newest first ([feed](https://codexremote.io/changelog/feed.xml))
 - [Agents](https://codexremote.io/docs/agents.md): how Codex and Claude Code differ, and why each is wired the way it is
 - [MCP](https://codexremote.io/docs/mcp.md): the MCP server, its tools and permissions
 - [Projects](https://codexremote.io/docs/projects.md): project sync, git and secrets
-- [Registry](https://codexremote.io/docs/registry.md): the provider registry format, for adding clouds without a release
-- [Adding a provider](https://codexremote.io/docs/adding-a-provider.md): a cloud is a TofuModule plus one registry line
-- [Releasing](https://codexremote.io/docs/releasing.md): signing, notarisation and the update feed
-- [Design](https://codexremote.io/docs/design.md): the interface rules the app follows
+- [Adding a provider](https://codexremote.io/docs/adding-a-provider.md): a cloud is one folder, of type opentofu or custom
+- [Registry](https://codexremote.io/docs/registry.md): the provider registry format, and hosting your own
+- [Architecture](https://codexremote.io/docs/architecture.md): how provisioning, tunnels and state fit together
+- [README](https://github.com/PandelisZ/codex-remote#readme): what it is, install, and the CLI
 
 ## Install
 

@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Codex Remote releases</title>
+  <id>https://codexremote.io/changelog/</id>
+  <link href="https://codexremote.io/changelog/"/>
+  <link rel="self" href="https://codexremote.io/changelog/feed.xml"/>
+  <updated>2026-12-22T12:00:00Z</updated>
+  <author><name>Codex Remote</name></author>
+  <entry>
+    <title>Codex Remote 0.6.0</title>
+    <id>https://codexremote.io/changelog/#v0.6.0</id>
+    <link href="https://codexremote.io/changelog/#v0.6.0"/>
+    <updated>2026-12-22T12:00:00Z</updated>
+    <content type="html">&lt;p&gt;&lt;strong&gt;Sign in and go, and an app that shows you what is happening.&lt;/strong&gt;&lt;/p&gt;
+&lt;h3 id=&quot;new&quot;&gt;New&lt;/h3&gt;
+&lt;ul&gt;&lt;li&gt;&lt;strong&gt;boat.dev as a provider.&lt;/strong&gt; Sign in with your browser instead of pasting a token. The login renews itself. In one live run, a boat machine was created and fully set up in 35 seconds.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;A simpler first run.&lt;/strong&gt; Pick a cloud by its logo, follow two short steps to connect it, and go straight on to creating a machine.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Add your own cloud.&lt;/strong&gt; Each cloud is now a small folder, with a template, a checker and a &lt;a href=&quot;https://github.com/PandelisZ/codex-remote/blob/main/CONTRIBUTING.md&quot;&gt;guide&lt;/a&gt;. Services OpenTofu does not support can have their own client, as boat does.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Watch a machine being built.&lt;/strong&gt; The New Machine window stays open and shows each step, then offers the machine to you when it is ready.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Agents work with the app open.&lt;/strong&gt; &lt;code&gt;codex-remote mcp serve&lt;/code&gt; now runs beside the menu bar app instead of being refused by it, and permission changes apply to the agent&#x27;s next request.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Agent Access has its own settings.&lt;/strong&gt; Copy the command that connects Claude Code or Codex, and choose what agents may change or delete.&lt;/li&gt;&lt;/ul&gt;
+&lt;h3 id=&quot;improved&quot;&gt;Improved&lt;/h3&gt;
+&lt;ul&gt;&lt;li&gt;Each machine shows its state on its own line, with its load and the logo of its cloud underneath.&lt;/li&gt;&lt;li&gt;A machine with a problem says what is wrong, next to the button that addresses it.&lt;/li&gt;&lt;li&gt;Settings are split into Providers, General, Agent Access and Advanced, and every cloud is one click away the first time you open them.&lt;/li&gt;&lt;li&gt;Creating a machine keeps the form open and explains the problem if it cannot start.&lt;/li&gt;&lt;li&gt;Removing a cloud account asks first.&lt;/li&gt;&lt;/ul&gt;
+&lt;h3 id=&quot;fixed&quot;&gt;Fixed&lt;/h3&gt;
+&lt;ul&gt;&lt;li&gt;Clouds from a provider registry now appear in the app. Before, the registry was read and checked but its clouds were never offered.&lt;/li&gt;&lt;li&gt;Return no longer deletes a server. Deleting takes a deliberate click.&lt;/li&gt;&lt;li&gt;Advanced options opened only from a small arrow, and not at all with VoiceOver.&lt;/li&gt;&lt;li&gt;&lt;code&gt;codex-remote doctor&lt;/code&gt; reported a problem with SSH hosts when there was none.&lt;/li&gt;&lt;/ul&gt;</content>
+  </entry>
+  <entry>
+    <title>Codex Remote 0.5.2</title>
+    <id>https://codexremote.io/changelog/#v0.5.2</id>
+    <link href="https://codexremote.io/changelog/#v0.5.2"/>
+    <updated>2026-09-28T12:00:00Z</updated>
+    <content type="html">&lt;ul&gt;&lt;li&gt;The standalone window uses the native macOS title bar and toolbar.&lt;/li&gt;&lt;li&gt;A cleaner first-run layout.&lt;/li&gt;&lt;/ul&gt;</content>
+  </entry>
+  <entry>
+    <title>Codex Remote 0.5.1</title>
+    <id>https://codexremote.io/changelog/#v0.5.1</id>
+    <link href="https://codexremote.io/changelog/#v0.5.1"/>
+    <updated>2026-09-28T12:00:00Z</updated>
+    <content type="html">&lt;ul&gt;&lt;li&gt;The keychain no longer asks for your password on every launch.&lt;/li&gt;&lt;li&gt;Faster setup: Codex installs from its prebuilt binary, 5 to 8 seconds where the npm route took about 97 on the same machine.&lt;/li&gt;&lt;li&gt;Extra packages and setup scripts run after the machine is ready instead of holding it up.&lt;/li&gt;&lt;li&gt;Removing a machine deletes the server Codex Remote created, so nothing keeps billing unseen.&lt;/li&gt;&lt;li&gt;Codex starts on images that do not log in as root, and a stale OpenTofu workspace repairs itself.&lt;/li&gt;&lt;/ul&gt;</content>
+  </entry>
+  <entry>
+    <title>Codex Remote 0.5.0</title>
+    <id>https://codexremote.io/changelog/#v0.5.0</id>
+    <link href="https://codexremote.io/changelog/#v0.5.0"/>
+    <updated>2026-09-27T12:00:00Z</updated>
+    <content type="html">&lt;ul&gt;&lt;li&gt;Signed with a Developer ID and notarised by Apple, so downloads open normally.&lt;/li&gt;&lt;li&gt;AWS works from start to finish.&lt;/li&gt;&lt;li&gt;A real app icon.&lt;/li&gt;&lt;/ul&gt;</content>
+  </entry>
+  <entry>
+    <title>Codex Remote 0.4.1</title>
+    <id>https://codexremote.io/changelog/#v0.4.1</id>
+    <link href="https://codexremote.io/changelog/#v0.4.1"/>
+    <updated>2026-09-27T12:00:00Z</updated>
+    <content type="html">&lt;ul&gt;&lt;li&gt;OpenTofu installs where the app looks for it.&lt;/li&gt;&lt;/ul&gt;</content>
+  </entry>
+  <entry>
+    <title>Codex Remote 0.4.0</title>
+    <id>https://codexremote.io/changelog/#v0.4.0</id>
+    <link href="https://codexremote.io/changelog/#v0.4.0"/>
+    <updated>2026-09-27T12:00:00Z</updated>
+    <content type="html">&lt;ul&gt;&lt;li&gt;Codex Remote keeps its files in &lt;code&gt;~/.codex-remote&lt;/code&gt; rather than inside Codex&#x27;s own folder, and moves existing ones across.&lt;/li&gt;&lt;/ul&gt;</content>
+  </entry>
+  <entry>
+    <title>Codex Remote 0.3.0</title>
+    <id>https://codexremote.io/changelog/#v0.3.0</id>
+    <link href="https://codexremote.io/changelog/#v0.3.0"/>
+    <updated>2026-09-27T12:00:00Z</updated>
+    <content type="html">&lt;ul&gt;&lt;li&gt;Finds the projects you already work on in Codex and Claude Code, ready to send to a machine.&lt;/li&gt;&lt;li&gt;The app keeps itself up to date.&lt;/li&gt;&lt;li&gt;A direct download for people who do not use Homebrew.&lt;/li&gt;&lt;/ul&gt;</content>
+  </entry>
+  <entry>
+    <title>Codex Remote 0.2.0</title>
+    <id>https://codexremote.io/changelog/#v0.2.0</id>
+    <link href="https://codexremote.io/changelog/#v0.2.0"/>
+    <updated>2026-09-27T12:00:00Z</updated>
+    <content type="html">&lt;ul&gt;&lt;li&gt;An MCP server, so agents can build and manage their own machines within limits you set.&lt;/li&gt;&lt;li&gt;&lt;code&gt;codex-remote push&lt;/code&gt; puts a project on a machine, including the &lt;code&gt;.env&lt;/code&gt; files a clone leaves behind.&lt;/li&gt;&lt;li&gt;Provider definitions can be fetched by URL, pinned to a hash.&lt;/li&gt;&lt;/ul&gt;</content>
+  </entry>
+  <entry>
+    <title>Codex Remote 0.1.0</title>
+    <id>https://codexremote.io/changelog/#v0.1.0</id>
+    <link href="https://codexremote.io/changelog/#v0.1.0"/>
+    <updated>2026-09-27T12:00:00Z</updated>
+    <content type="html">&lt;ul&gt;&lt;li&gt;The first release: a menu bar app that builds a cloud machine for Codex, Claude Code, or both.&lt;/li&gt;&lt;/ul&gt;</content>
+  </entry>
+</feed>

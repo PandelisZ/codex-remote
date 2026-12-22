@@ -41,6 +41,11 @@ if git rev-parse "$TAG" >/dev/null 2>&1; then
   exit 1
 fi
 
+if ! grep -q "^## $VERSION (" CHANGELOG.md; then
+  echo "CHANGELOG.md has no entry for $VERSION; the site is built from it" >&2
+  exit 1
+fi
+
 say "Recording the version"
 echo "$VERSION" > VERSION
 # The MCP handshake reports this, so it has to move with the tag.
@@ -50,7 +55,7 @@ echo "$VERSION" > VERSION
 say "Testing"
 swift test 2>&1 | tail -3
 
-say "Publishing the docs to the site"
+say "Publishing the docs and changelog to the site"
 ./Scripts/sync-site-docs.sh
 
 say "Building the app"
@@ -89,7 +94,7 @@ print("  site/latest.json ->", version)
 PY
 
 say "Committing and tagging"
-git add VERSION Sources/CodexRemoteKit/Support/Log.swift site/latest.json site/docs
+git add VERSION Sources/CodexRemoteKit/Support/Log.swift site
 git commit -q -m "Codex Remote $VERSION"
 git tag "$TAG"
 git push -q origin main --tags

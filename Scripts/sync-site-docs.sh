@@ -28,3 +28,6 @@ for file in "$SRC"/*.md; do
 done
 
 echo "✓ $(ls -1 "$DEST" | wc -l | tr -d ' ') docs published to site/docs/"
+
+# The same docs as pages, with the changelog, guides, sitemap and feed.
+python3 "$ROOT/Scripts/build-site.py"

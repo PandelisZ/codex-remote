@@ -3,7 +3,7 @@
 What changed in each release of Codex Remote, newest first. Downloads are on the
 [releases page](https://github.com/PandelisZ/codex-remote/releases).
 
-## 0.6.0 (December 2026)
+## 0.6.0 (22 December 2026)
 
 **Sign in and go, and an app that shows you what is happening.**
 
