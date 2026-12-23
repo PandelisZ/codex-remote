@@ -6,7 +6,8 @@ import AppKit
 ///
 /// How the desktop app works, from its own bundle:
 ///
-///   * Its remote machines live in `~/.codex/.codex-global-state.json` under
+///   * Its remote machines live in `~/.codex/.codex-global-state.json` (a `.sqlite` beside it in
+///     newer versions, which Codex Remote does not touch) under
 ///     `codex-managed-remote-connections`. Each entry is either `source: "discovered"`
 ///     (an `~/.ssh/config` alias) or `source: "codex-managed"` (host details typed into
 ///     the app). Both are SSH connections.
@@ -25,9 +26,13 @@ import AppKit
 ///     project on that machine" writes. Codex Remote seeds the workspace it created.
 ///
 /// The app keeps this file in memory and rewrites it wholesale, so an edit made while it
-/// is running is lost at its next save. Every mutating call here therefore reports whether
-/// the app has to be restarted, and `restartCodexApp()` does it properly: quit, write,
-/// relaunch.
+/// is running is lost at its next save.
+///
+/// There is a second way in that does work on a running app. It reads
+/// `~/.codex/codex-app/config.json` at every launch, and again whenever it is sent
+/// `codex://codex-app/apply-config`, adding the SSH aliases and projects listed there.
+/// `open(machines:)` uses that. It is not documented, so the format is kept to exactly what
+/// the app's own (strict) parser accepts.
 public enum CodexAppRegistrar {
     public static let bundleIdentifier = "com.openai.codex"
     /// Deep link that opens the app's Connections settings, where remotes are listed.
@@ -56,13 +61,19 @@ public enum CodexAppRegistrar {
         case codexAppRunning
 
         case stateFileMissing
+        case configNotOurs(String)
+        case couldNotOpen
         case stateFileUnreadable(String)
         case stateFileUnwritable(String)
 
         public var errorDescription: String? {
             switch self {
             case .codexAppRunning:
-                return "The Codex app is open, and it overwrites its own state file — an entry added now would vanish. Quit Codex and run this again to have the project folder seeded for you. You do not have to: the machine is in ~/.ssh/config, so Codex discovers it on the next launch either way."
+                return "The Codex app is open. Choose Open on a machine to add it now, or it will be there the next time Codex starts."
+            case .configNotOurs(let detail):
+                return "\(appConfigURL.path) could not be updated, so it was left alone: \(detail)"
+            case .couldNotOpen:
+                return "The Codex app did not open. Open it yourself and the machine will be there."
             case .stateFileMissing:
                 return "The Codex desktop app's state file isn't there yet (\(stateFileURL.path)). Open the Codex app once, then try again."
             case .stateFileUnreadable(let detail):
@@ -77,6 +88,11 @@ public enum CodexAppRegistrar {
 
     public static var stateFileURL: URL {
         Paths.codexHome.appendingPathComponent(".codex-global-state.json")
+    }
+
+    /// Where the app's state moved to in late 2026.
+    static var databaseURL: URL {
+        Paths.codexHome.appendingPathComponent(".codex-global-state.sqlite")
     }
 
     public static var isCodexAppInstalled: Bool {
@@ -97,6 +113,66 @@ public enum CodexAppRegistrar {
         "remote-ssh-codex-managed:\(machine.id.uuidString.lowercased())"
     }
 
+    // MARK: - App config
+
+    static var appConfigURL: URL {
+        Paths.codexHome.appendingPathComponent("codex-app/config.json")
+    }
+    static let applyConfigLink = URL(string: "codex://codex-app/apply-config")!
+
+    /// Adds the machines to the Codex app and brings it forward, whether or not it was
+    /// already running. The app asks the user to approve a project folder it has not seen.
+    @MainActor
+    public static func open(machines: [Machine]) async throws {
+        try writeAppConfig(machines: machines)
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier) else {
+            throw Failure.couldNotOpen
+        }
+        do {
+            _ = try await NSWorkspace.shared.open([applyConfigLink], withApplicationAt: app,
+                                                  configuration: NSWorkspace.OpenConfiguration())
+        } catch { throw Failure.couldNotOpen }
+    }
+
+    static func writeAppConfig(machines: [Machine]) throws {
+        let data = try? Data(contentsOf: appConfigURL)
+        guard let updated = try appConfig(updating: data, machines: machines) else { return }
+        try FileManager.default.createDirectory(at: appConfigURL.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true)
+        try updated.write(to: appConfigURL, options: .atomic)
+    }
+
+    /// The config with Codex Remote's machines brought up to date and everything else kept,
+    /// or nil when it already says so. An administrator can manage this file too, so one
+    /// that cannot be understood is refused rather than replaced.
+    static func appConfig(updating data: Data?, machines: [Machine]) throws -> Data? {
+        var config: [String: Any] = [:]
+        if let data {
+            guard let existing = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+                throw Failure.configNotOurs("it is not a JSON object")
+            }
+            config = existing
+        }
+        guard (config["version"] as? Int ?? 1) == 1 else {
+            throw Failure.configNotOurs("it uses a newer format")
+        }
+        guard let existing = (config["remoteConnections"] ?? [[String: Any]]()) as? [[String: Any]] else {
+            throw Failure.configNotOurs("remoteConnections is not a list")
+        }
+        let others = existing.filter { ($0["sshAlias"] as? String)?.hasPrefix("codex-remote-") != true }
+        let ours: [[String: Any]] = machines
+            .filter { $0.runs(.codex) && $0.stage == .ready && $0.instance?.sshAddress != nil }
+            .sorted { $0.createdAt < $1.createdAt }
+            .map { ["sshAlias": $0.sshHostAlias,
+                    "projects": [["remotePath": $0.spec.workspacePath, "label": $0.name]]] }
+        let wanted = others + ours
+        guard !NSArray(array: existing).isEqual(to: wanted) else { return nil }
+        config["version"] = 1
+        config["remoteConnections"] = wanted
+        return try JSONSerialization.data(withJSONObject: config,
+                                          options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+    }
+
     // MARK: - Sync
 
     /// Brings the Codex app's remote list in line with Codex Remote's machines: every ready
@@ -104,20 +180,28 @@ public enum CodexAppRegistrar {
     /// no longer exist are dropped. Entries Codex Remote did not create are left untouched.
     @discardableResult
     public static func sync(machines: [Machine], seedProjects: Bool = true) throws -> SyncResult {
-        guard stateFileExists else { throw Failure.stateFileMissing }
+        let before = Set(registeredAliases())
+        try writeAppConfig(machines: machines)
         let wasRunning = isCodexAppRunning
 
         // The app keeps this state in memory and writes the whole file back on its own
         // schedule, so an edit made underneath a running app is silently overwritten —
         // the entry appears to have been added and is simply gone. Don't pretend.
         //
-        // Nothing is lost by declining: the machine's `Host codex-remote-<name>` block is in
-        // ~/.ssh/config, which is the documented way Codex finds remote hosts, so it is
-        // discovered on the next launch regardless. Writing here only saves the user
-        // picking the project folder themselves.
+        // Nothing is lost by declining: the app config written above is read at the next
+        // launch, and `open(machines:)` applies it straight away.
         if wasRunning {
             throw Failure.codexAppRunning
         }
+
+        // Newer versions keep their state in a database and only leave the JSON behind. For
+        // them the app config, read at launch, is the whole job.
+        if FileManager.default.fileExists(atPath: databaseURL.path) {
+            let after = Set(registeredAliases())
+            return SyncResult(added: after.subtracting(before).sorted(), updated: [],
+                              removed: before.subtracting(after).sorted(), codexAppWasRunning: false)
+        }
+        guard stateFileExists else { throw Failure.stateFileMissing }
 
         var state = try readState()
         var connections = (state["codex-managed-remote-connections"] as? [[String: Any]]) ?? []
@@ -127,7 +211,13 @@ public enum CodexAppRegistrar {
         // Only machines that actually have an address and finished setup are worth
         // offering: the app errors out on anything it cannot SSH into.
         let eligible = machines.filter { $0.instance?.sshAddress != nil && $0.stage == .ready }
-        let wantedByHostID = Dictionary(uniqueKeysWithValues: eligible.map { (hostID(for: $0), $0) })
+        // The app may have added the machine itself, from the app config, under an id of its
+        // own. That entry is the machine's: a second one would list it twice.
+        func currentHostID(_ machine: Machine) -> String {
+            connections.first { ($0["alias"] as? String) == machine.sshHostAlias }?["hostId"] as? String
+                ?? hostID(for: machine)
+        }
+        let wantedByHostID = Dictionary(eligible.map { (currentHostID($0), $0) }, uniquingKeysWith: { a, _ in a })
 
         var added: [String] = [], updated: [String] = [], removed: [String] = []
 
@@ -150,13 +240,16 @@ public enum CodexAppRegistrar {
         for hostID in staleHostIDs { autoConnect.removeValue(forKey: hostID) }
 
         for machine in eligible.sorted(by: { $0.createdAt < $1.createdAt }) {
-            let hostID = hostID(for: machine)
+            let hostID = currentHostID(machine)
             let entry = connectionEntry(for: machine, existing: connections.first {
                 ($0["hostId"] as? String) == hostID
             })
 
             if let index = connections.firstIndex(where: { ($0["hostId"] as? String) == hostID }) {
-                if !NSDictionary(dictionary: connections[index]).isEqual(to: entry) {
+                // `discovered` is how the app stores an entry it reaches by alias, ours
+                // included once it has loaded them. There is nothing in it to keep current.
+                if (connections[index]["source"] as? String) != "discovered",
+                   !NSDictionary(dictionary: connections[index]).isEqual(to: entry) {
                     connections[index] = entry
                     updated.append(machine.name)
                 }
@@ -203,13 +296,12 @@ public enum CodexAppRegistrar {
                  seedProjects: false)
     }
 
-    /// An entry Codex Remote created: its host id is one Codex Remote mints and its alias is one of
-    /// Codex Remote's SSH aliases. Anything else in the list belongs to the user.
+    /// An entry for a Codex Remote machine: its alias is one of Codex Remote's SSH aliases, and its
+    /// host id is one Codex Remote mints or the one the app derives from that alias. Anything else in the list belongs to the user.
     static func isCodexRemoteOwned(_ entry: [String: Any]) -> Bool {
         guard let hostID = entry["hostId"] as? String,
-              hostID.hasPrefix("remote-ssh-codex-managed:"),
-              let alias = entry["alias"] as? String else { return false }
-        return alias.hasPrefix("codex-remote-")
+              let alias = entry["alias"] as? String, alias.hasPrefix("codex-remote-") else { return false }
+        return hostID.hasPrefix("remote-ssh-codex-managed:") || hostID == "remote-ssh-discovered:\(alias)"
     }
 
     private static func connectionEntry(for machine: Machine, existing: [String: Any]?) -> [String: Any] {
@@ -353,15 +445,20 @@ public enum CodexAppRegistrar {
         NSWorkspace.shared.open(connectionsDeepLink)
     }
 
-    /// What Codex Remote currently has in the Codex app, for `doctor` and the settings pane.
+    /// The machines the Codex app is told about, for `doctor` and the settings pane.
     public static func registeredMachineNames() -> [String] {
-        guard let state = try? readState(),
-              let connections = state["codex-managed-remote-connections"] as? [[String: Any]] else {
-            return []
+        registered().map { entry in
+            let project = (entry["projects"] as? [[String: Any]])?.first
+            return project?["label"] as? String ?? entry["sshAlias"] as? String ?? ""
         }
-        return connections.compactMap { entry -> String? in
-            guard isCodexRemoteOwned(entry) else { return nil }
-            return entry["displayName"] as? String ?? (entry["alias"] as? String)
-        }
+    }
+
+    static func registeredAliases() -> [String] { registered().compactMap { $0["sshAlias"] as? String } }
+
+    private static func registered() -> [[String: Any]] {
+        guard let data = try? Data(contentsOf: appConfigURL),
+              let config = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let connections = config["remoteConnections"] as? [[String: Any]] else { return [] }
+        return connections.filter { ($0["sshAlias"] as? String)?.hasPrefix("codex-remote-") == true }
     }
 }

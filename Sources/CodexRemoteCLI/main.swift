@@ -86,7 +86,8 @@ func usage() -> String {
                                          machine, and why the others cannot
 
     CODEX DESKTOP APP
-      codex-sync [--restart]             Put the machines in the Codex app's Remotes list.
+      codex-sync [--open|--restart]      Put the machines in the Codex app's Remotes list.
+                                         --open adds them to the running app and shows it.
                                          --restart quits and relaunches the app so the
                                          change takes effect immediately.
 
@@ -575,7 +576,7 @@ func runDoctor() async {
             : "not installed — machines are still usable from the CLI")
     if CodexAppRegistrar.isCodexAppInstalled {
         let registered = CodexAppRegistrar.registeredMachineNames()
-        let expected = manager.machines.filter { $0.stage == .ready }.map(\.name).sorted()
+        let expected = manager.machines.filter { $0.stage == .ready && $0.runs(.codex) }.map(\.name).sorted()
         check("Codex app remotes", Set(registered) == Set(expected),
               registered.isEmpty
                 ? "none registered — run `codex-remote codex-sync`"
@@ -1003,10 +1004,12 @@ case "codex-sync":
     guard CodexAppRegistrar.isCodexAppInstalled else {
         fail("the Codex desktop app is not installed on this Mac.")
     }
-    guard CodexAppRegistrar.stateFileExists else {
-        fail("the Codex app has no state file yet — open it once, then run this again.")
-    }
     do {
+        if args.bool("open") {
+            try await manager.openCodexApp()
+            print("✓ Sent your machines to the Codex app. Approve the project folder there if it asks.")
+            break
+        }
         if args.bool("restart") {
             let result = try await manager.restartCodexApp()
             print("✓ \(result.summary)")

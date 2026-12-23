@@ -19,13 +19,16 @@ public struct BootstrapPlan: Sendable {
     /// What the machine calls itself. This is the name the user typed, so the shell prompt,
     /// the agents and the provider console all agree.
     public let hostname: String
+    /// The provider's image ships current copies of the agents, so use those when they work.
+    public let usePreinstalledAgents: Bool
 
     public init(workspacePath: String = MachineSpec.defaultWorkspacePath,
                 remotePort: Int, tokenPath: String = "/etc/codex-remote/appserver.token",
                 codexVersion: String? = nil, extraPackages: [String] = [],
                 postSetupScript: String? = nil, idleShutdownMinutes: Int = 0,
                 serviceUser: String = "root", hostname: String = "codex-remote",
-                claudeUser: String = BootstrapScript.claudeUser) {
+                claudeUser: String = BootstrapScript.claudeUser,
+                usePreinstalledAgents: Bool = false) {
         self.workspacePath = workspacePath
         self.remotePort = remotePort
         self.tokenPath = tokenPath
@@ -36,6 +39,7 @@ public struct BootstrapPlan: Sendable {
         self.serviceUser = serviceUser
         self.hostname = hostname
         self.claudeUser = claudeUser
+        self.usePreinstalledAgents = usePreinstalledAgents
     }
 
     public var claudeHome: String { "/home/\(claudeUser)" }
@@ -83,12 +87,30 @@ public enum BootstrapScript {
         """
     }
 
+    static let basePackageNames = "ca-certificates curl git ripgrep jq tmux rsync unzip "
+        + "build-essential python3 iproute2 psmisc bubblewrap"
+
+    /// Printed by a script that had to download something, so the pipeline knows whether a
+    /// snapshot of this machine would save the next one any work.
+    static let installedMarker = "CODEX_REMOTE_INSTALLED"
+
     /// Stage 1: base OS packages. Split from the Codex install so the UI can show progress
     /// and so a failure points at the step that actually broke.
     public static func basePackages(_ plan: BootstrapPlan) -> String {
         return """
         \(preamble)
 
+        # Some images already carry all of this. Asking dpkg takes milliseconds; an apt
+        # update and a no-op install take the better part of half a minute.
+        missing=""
+        for package in \(basePackageNames); do
+          dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -q '^install ok installed$' \
+            || missing="$missing $package"
+        done
+
+        if [ -z "$missing" ]; then
+          say "Base packages are already installed"
+        else
         # Ubuntu's stock cloud image runs unattended-upgrades on first boot. Left alone it
         # fights every apt call below for the dpkg lock and can restart sshd mid-install,
         # which cuts the very connection running this script. Stand it down for the
@@ -118,8 +140,12 @@ public enum BootstrapScript {
         say "Installing base packages"
         export DEBIAN_FRONTEND=noninteractive
         $APT update -qq
-        $APT install -y -qq --no-install-recommends \\
-          ca-certificates curl git ripgrep jq tmux rsync unzip build-essential python3 iproute2 psmisc bubblewrap
+        $APT install -y -qq --no-install-recommends $missing
+        echo "\(installedMarker)=base packages"
+
+        say "Restoring unattended upgrades"
+        systemctl start unattended-upgrades.service >/dev/null 2>&1 || true
+        fi
 
         # The machine answers to the name the user gave it — in its own shell prompt, in
         # `who`, and in anything the agents report about where they are running.
@@ -133,9 +159,6 @@ public enum BootstrapScript {
         mkdir -p '\(plan.workspacePath)'
         mkdir -p '\(stateDir)'
         chmod 700 '\(stateDir)'
-
-        say "Restoring unattended upgrades"
-        systemctl start unattended-upgrades.service >/dev/null 2>&1 || true
 
         say "Base packages done"
         """
@@ -159,6 +182,7 @@ public enum BootstrapScript {
         return """
         \(preamble)
 
+        \(plan.usePreinstalledAgents ? reuseCodex(plan) : "")
         say "Installing the Codex CLI"
         export CODEX_NON_INTERACTIVE=1
         export CODEX_INSTALL_DIR=/usr/local/bin
@@ -173,8 +197,65 @@ public enum BootstrapScript {
         [ -x /usr/local/bin/codex ] || die "the Codex installer did not leave a binary at /usr/local/bin/codex"
         echo "CODEX_BIN=/usr/local/bin/codex"
         echo "CODEX_VERSION=$(/usr/local/bin/codex --version 2>/dev/null | head -1)"
+        echo "\(installedMarker)=codex"
         say "Codex installed"
         """
+    }
+
+    /// Finishes early when the image's own Codex will do: it runs as the service account,
+    /// it can serve with a token, and it is the pinned version if there is one. An unpinned
+    /// copy under /opt/codex is our own earlier install, which is refreshed instead.
+    private static func reuseCodex(_ plan: BootstrapPlan) -> String {
+        let pin = plan.codexVersion ?? ""
+        return """
+        pin='\(pin)'
+        found="$(runuser -u \(plan.serviceUser) -- /usr/local/bin/codex --version 2>/dev/null </dev/null | head -1 || true)"
+        reuse=0
+        if [ -n "$found" ]; then
+          if [ -n "$pin" ]; then
+            [ "${found##* }" = "${pin#rust-v}" ] && reuse=1
+          else
+            case "$(readlink -f /usr/local/bin/codex)" in /opt/codex/*) ;; *) reuse=1 ;; esac
+          fi
+        fi
+        # Read in full before matching: `grep -q` closing the pipe early fails under pipefail.
+        help="$(runuser -u \(plan.serviceUser) -- /usr/local/bin/codex app-server --help 2>/dev/null </dev/null || true)"
+        case "$help" in *--ws-token-file*) ;; *) reuse=0 ;; esac
+        if [ "$reuse" = "1" ]; then
+          echo "CODEX_BIN=/usr/local/bin/codex"
+          echo "CODEX_VERSION=$found"
+          say "Using the Codex that came with the machine"
+          exit 0
+        fi
+
+        """
+    }
+
+    /// Extra packages, installed ahead of a snapshot so the next machine starts with them.
+    /// `deferredSetup` still runs afterwards and finds nothing left to do.
+    static func extraPackagesForSnapshot(_ plan: BootstrapPlan) -> String? {
+        let packages = validPackages(plan)
+        guard !packages.isEmpty else { return nil }
+        return """
+        \(preamble)
+        missing=""
+        for package in \(packages.joined(separator: " ")); do
+          dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -q '^install ok installed$' \
+            || missing="$missing $package"
+        done
+        [ -n "$missing" ] || exit 0
+        wait_for_apt
+        export DEBIAN_FRONTEND=noninteractive
+        $APT update -qq
+        $APT install -y -qq $missing
+        echo "\(installedMarker)=extra packages"
+        """
+    }
+
+    static func validPackages(_ plan: BootstrapPlan) -> [String] {
+        plan.extraPackages.filter {
+            $0.range(of: "^[A-Za-z0-9][A-Za-z0-9+._-]*$", options: .regularExpression) != nil
+        }
     }
 
     /// Node, installed only when something on the machine actually needs it.
@@ -213,6 +294,7 @@ public enum BootstrapScript {
           curl -fsSL https://deb.nodesource.com/setup_22.x | bash - >/dev/null
           $APT install -y -qq nodejs
         fi
+        echo "\(installedMarker)=node"
         say "Node.js $(node -v) ready"
         """
     }
@@ -253,6 +335,11 @@ public enum BootstrapScript {
         var script = """
         \(preamble)
 
+        \(plan.serviceUser == "root" ? "" : """
+        # Codex runs as \(plan.serviceUser) here, not root, so it needs the workspace handed to it.
+        # Claude, when installed, keeps its access through the directory's group.
+        chown \(plan.serviceUser) '\(plan.workspacePath)'
+        """)
         say "Writing systemd unit"
         cat > /etc/systemd/system/\(serviceName).service <<'CODEX_REMOTE_UNIT_EOF'
         \(unit)
@@ -439,12 +526,20 @@ public enum BootstrapScript {
         # setgid so anything created inside stays group-writable for both agents.
         chmod 2775 '\(plan.claudeWorkspace)'
 
-        say "Installing Claude Code for \(user)"
-        su - \(user) -c 'curl -fsSL https://claude.ai/install.sh | bash' >/dev/null
+        reuse=\(plan.usePreinstalledAgents ? 1 : 0)
+        # Tried as the account that will run it: a copy that only its installer can reach
+        # is no use to the service.
+        if [ "$reuse" = "1" ] && su - \(user) -c '/usr/local/bin/claude --version' >/dev/null 2>&1 </dev/null; then
+          say "Using the Claude Code that came with the machine"
+        else
+          say "Installing Claude Code for \(user)"
+          su - \(user) -c 'curl -fsSL https://claude.ai/install.sh | bash' >/dev/null
 
-        claude_bin="\(home)/.local/bin/claude"
-        [ -x "$claude_bin" ] || die "Claude Code did not install for \(user)"
-        ln -sf "$claude_bin" /usr/local/bin/claude
+          claude_bin="\(home)/.local/bin/claude"
+          [ -x "$claude_bin" ] || die "Claude Code did not install for \(user)"
+          ln -sf "$claude_bin" /usr/local/bin/claude
+          echo "\(installedMarker)=claude"
+        fi
 
         if ! grep -q '.local/bin' \(home)/.bashrc 2>/dev/null; then
           echo 'export PATH="$HOME/.local/bin:$PATH"' >> \(home)/.bashrc
@@ -497,7 +592,7 @@ public enum BootstrapScript {
         echo "CLAUDE_BIN=/usr/local/bin/claude"
         echo "CLAUDE_USER=\(user)"
         echo "CLAUDE_WORKSPACE=\(plan.claudeWorkspace)"
-        echo "CLAUDE_VERSION=$(su - \(user) -c '\(home)/.local/bin/claude --version' 2>/dev/null | head -1)"
+        echo "CLAUDE_VERSION=$(su - \(user) -c '/usr/local/bin/claude --version' 2>/dev/null | head -1)"
         say "Claude Code installed for \(user)"
         """
     }
@@ -626,13 +721,13 @@ public enum BootstrapScript {
     ///
     /// Returns nil when there is nothing to defer.
     public static func deferredSetup(_ plan: BootstrapPlan) -> String? {
-        let packages = plan.extraPackages
-            .filter { $0.range(of: "^[A-Za-z0-9][A-Za-z0-9+._-]*$", options: .regularExpression) != nil }
-            .joined(separator: " ")
+        let packages = validPackages(plan).joined(separator: " ")
         let custom = plan.postSetupScript?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !packages.isEmpty || !custom.isEmpty else { return nil }
 
+        // systemd runs this file itself, not through a shell, so it has to name one.
         let body = """
+        #!/bin/bash
         \(preamble)
 
         \(packages.isEmpty ? "" : """
@@ -660,6 +755,7 @@ public enum BootstrapScript {
         [Service]
         Type=oneshot
         RemainAfterExit=yes
+        Environment=HOME=/root
         WorkingDirectory=\(plan.workspacePath)
         ExecStart=/usr/local/lib/codex-remote-setup.sh
         StandardOutput=append:/var/log/codex-remote-setup.log

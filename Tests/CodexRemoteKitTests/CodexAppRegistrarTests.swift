@@ -48,6 +48,38 @@ final class CodexAppRegistrarTests: XCTestCase {
         ]))
     }
 
+    /// The app's parser is strict: one key it does not know and it rejects the whole file.
+    func testTheAppConfigHasExactlyTheShapeCodexAccepts() throws {
+        let data = try XCTUnwrap(CodexAppRegistrar.appConfig(updating: nil, machines: [machine(name: "eu")]))
+        let config = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? NSDictionary)
+        XCTAssertEqual(config, ["version": 1, "remoteConnections": [
+            ["sshAlias": "codex-remote-eu", "projects": [["remotePath": "/root/workspace", "label": "eu"]]],
+        ]])
+        XCTAssertNil(try CodexAppRegistrar.appConfig(updating: data, machines: [machine(name: "eu")]))
+    }
+
+    func testTheAppConfigKeepsWhatIsNotOursAndDropsDeletedMachines() throws {
+        let before = Data(#"{"sshConnectTimeoutSeconds":9,"remoteConnections":[{"sshAlias":"work"},{"sshAlias":"codex-remote-gone"}]}"#.utf8)
+        let data = try XCTUnwrap(CodexAppRegistrar.appConfig(updating: before, machines: []))
+        let config = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? NSDictionary)
+        XCTAssertEqual(config, ["version": 1, "sshConnectTimeoutSeconds": 9,
+                                "remoteConnections": [["sshAlias": "work"]]])
+        XCTAssertNil(try CodexAppRegistrar.appConfig(updating: nil, machines: []))
+    }
+
+    func testAnAppConfigWeCannotReadIsNotReplaced() {
+        for text in ["not json", "[]", #"{"version":2}"#, #"{"remoteConnections":"x"}"#] {
+            XCTAssertThrowsError(try CodexAppRegistrar.appConfig(updating: Data(text.utf8),
+                                                                 machines: [machine(name: "eu")]), text)
+        }
+    }
+
+    func testAnEntryTheAppMadeFromTheConfigIsRecognised() {
+        XCTAssertTrue(CodexAppRegistrar.isCodexRemoteOwned([
+            "hostId": "remote-ssh-discovered:codex-remote-eu", "alias": "codex-remote-eu",
+        ]))
+    }
+
     /// Deciding ownership structurally is what lets a machine deleted from Codex Remote have its
     /// entry cleaned up: by then its id is no longer in the machine list to match on.
     func testAnEntryForADeletedMachineIsStillRecognisedAsCodexRemotes() {
@@ -137,6 +169,14 @@ extension CodexAppRegistrarTests {
         guard CodexAppRegistrar.isCodexAppRunning else {
             throw XCTSkip("Codex app is not running; this path cannot be exercised")
         }
+        // Never the real ~/.codex: syncing no machines would take the user's own out of it.
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("codex-\(UUID().uuidString)")
+        let previous = ProcessInfo.processInfo.environment["CODEX_HOME"]
+        setenv("CODEX_HOME", home.path, 1)
+        defer {
+            if let previous { setenv("CODEX_HOME", previous, 1) } else { unsetenv("CODEX_HOME") }
+            try? FileManager.default.removeItem(at: home)
+        }
         XCTAssertThrowsError(try CodexAppRegistrar.sync(machines: [])) { error in
             guard case CodexAppRegistrar.Failure.codexAppRunning = error else {
                 return XCTFail("expected codexAppRunning, got \(error)")
@@ -146,9 +186,9 @@ extension CodexAppRegistrarTests {
 
     /// Discovery is the documented path and needs no state-file surgery, so the message
     /// must point at it rather than reading as a failure.
-    func testTheRunningAppMessageExplainsDiscoveryStillWorks() {
-        let text = CodexAppRegistrar.Failure.codexAppRunning.errorDescription ?? ""
-        XCTAssertTrue(text.contains(".ssh/config"))
-        XCTAssertTrue(text.lowercased().contains("discover"))
+    func testTheRunningAppMessageSaysHowToAddTheMachineNow() {
+        let message = CodexAppRegistrar.Failure.codexAppRunning.errorDescription ?? ""
+        XCTAssertTrue(message.contains("Choose Open"), message)
+        XCTAssertTrue(message.contains("next time Codex starts"), message)
     }
 }

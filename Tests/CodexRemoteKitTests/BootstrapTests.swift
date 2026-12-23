@@ -42,6 +42,35 @@ final class BootstrapScriptTests: XCTestCase {
         try assertValidShell(BootstrapScript.uninstall(), "uninstall")
     }
 
+    /// Without it systemd fails the unit with "Exec format error" and nothing in it ever runs.
+    func testTheDeferredScriptNamesItsInterpreterOnTheFirstLine() throws {
+        let script = try XCTUnwrap(BootstrapScript.deferredSetup(plan))
+        XCTAssertTrue(script.contains("<<'CODEX_REMOTE_DEFERRED_EOF'\n#!/bin/bash\n"))
+        XCTAssertTrue(script.contains("Environment=HOME=/root"), "a system unit starts without HOME")
+    }
+
+    func testPreinstalledAgentsAreOnlyReusedWhenTheImageIsKnownToShipThem() throws {
+        let boat = BootstrapPlan(remotePort: 1456, codexVersion: "0.179.0", extraPackages: ["ffmpeg", "$(id)"],
+                                 serviceUser: "user", usePreinstalledAgents: true)
+        try assertValidShell(BootstrapScript.installCodex(boat), "codex reuse")
+        try assertValidShell(BootstrapScript.installClaudeCode(boat), "claude reuse")
+        try assertValidShell(BootstrapScript.installService(boat), "service as user")
+        let extras = try XCTUnwrap(BootstrapScript.extraPackagesForSnapshot(boat))
+        try assertValidShell(extras, "extras")
+        XCTAssertFalse(extras.contains("$(id)"))
+        XCTAssertTrue(BootstrapScript.installCodex(boat).contains("came with the machine"))
+        XCTAssertFalse(BootstrapScript.installCodex(plan).contains("came with the machine"))
+        XCTAssertTrue(BootstrapScript.installClaudeCode(plan).contains("reuse=0"))
+    }
+
+    /// Codex could read the workspace on boat and AWS but not write to it.
+    func testANonRootServiceOwnsItsWorkspace() {
+        let user = BootstrapPlan(workspacePath: "/srv/workspace", remotePort: 1456, serviceUser: "user")
+        XCTAssertTrue(BootstrapScript.installService(user).contains("chown user '/srv/workspace'"))
+        let root = BootstrapPlan(workspacePath: "/srv/workspace", remotePort: 1456)
+        XCTAssertFalse(BootstrapScript.installService(root).contains("chown"))
+    }
+
     func testServiceStageIsValidBashWithoutIdleShutdown() throws {
         var noIdle = plan
         noIdle = BootstrapPlan(workspacePath: plan.workspacePath, remotePort: plan.remotePort,

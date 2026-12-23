@@ -32,14 +32,19 @@ public struct SSHClient: Sendable {
     public let privateKeyPath: String
     public let port: Int
     public let connectTimeout: Int
+    /// Keep one connection open between commands. Setup runs about fifteen, and on a distant
+    /// machine the handshake takes longer than most of them.
+    public let reusesConnection: Bool
 
     public init(host: String, user: String = "root", privateKeyPath: String,
-                port: Int = 22, connectTimeout: Int = 10) {
+                port: Int = 22, connectTimeout: Int = 10,
+                reusesConnection: Bool = false) {
         self.host = host
         self.user = user
         self.privateKeyPath = privateKeyPath
         self.port = port
         self.connectTimeout = connectTimeout
+        self.reusesConnection = reusesConnection
     }
 
     public static var knownHostsPath: String {
@@ -59,8 +64,22 @@ public struct SSHClient: Sendable {
         ]
     }
 
-    private func sshArguments(_ remoteCommand: [String]) -> [String] {
-        baseOptions + ["-p", String(port), "\(user)@\(host)"] + remoteCommand
+    /// Not part of `baseOptions`: the tunnel uses those, and has to own its connection.
+    private var reuseOptions: [String] {
+        guard reusesConnection else { return [] }
+        return [
+            "-o", "ControlMaster=auto",
+            // In /tmp because a socket path may be at most 104 characters. ssh makes it 0600.
+            "-o", "ControlPath=/tmp/.codex-remote-setup-%C",
+            "-o", "ControlPersist=30",
+            // A machine that goes away must not leave later commands waiting on a dead link.
+            "-o", "ServerAliveInterval=10",
+            "-o", "ServerAliveCountMax=3",
+        ]
+    }
+
+    func sshArguments(_ remoteCommand: [String]) -> [String] {
+        baseOptions + reuseOptions + ["-p", String(port), "\(user)@\(host)"] + remoteCommand
     }
 
     /// Wraps a remote command so it runs as root.

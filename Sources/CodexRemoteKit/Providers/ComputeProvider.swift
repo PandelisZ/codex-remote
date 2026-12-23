@@ -56,6 +56,17 @@ public protocol ComputeProvider: Sendable {
     /// nothing, which is right wherever `ensureSSHKey` already covered it.
     func authorizeSSHKey(_ publicKey: String, instanceID: String) async throws -> String?
 
+    /// True when the stock image ships up-to-date copies of Codex and Claude Code.
+    var imageIncludesAgents: Bool { get }
+
+    /// Whether a snapshot of an already set-up machine exists under this name. The default
+    /// is `.unavailable`, for a provider that has no snapshots or cannot use them.
+    func setupSnapshot(named name: String) async -> SetupSnapshotState
+
+    /// Saves the machine's disk under `name`, replacing any older one, and returns once the
+    /// copy is complete: anything written to the machine before then could end up in it.
+    func saveSetupSnapshot(named name: String, instanceID: String) async throws
+
     /// Login name on the provider's stock image for this OS family.
     func defaultSSHUser(forImage image: String) -> String
 
@@ -70,7 +81,22 @@ public protocol ComputeProvider: Sendable {
     func scoped(toRegion region: String) -> ComputeProvider
 }
 
+public enum SetupSnapshotState: Sendable, Equatable {
+    case ready
+    /// None yet, or one too old to use. Worth saving.
+    case missing
+    case unavailable
+}
+
 public extension ComputeProvider {
+    var imageIncludesAgents: Bool { false }
+
+    func setupSnapshot(named name: String) async -> SetupSnapshotState { .unavailable }
+
+    func saveSetupSnapshot(named name: String, instanceID: String) async throws {
+        throw ProviderError.unsupported("snapshots", provider: displayName)
+    }
+
     func defaultSSHUser(forImage image: String) -> String { "root" }
 
     func scoped(toRegion region: String) -> ComputeProvider { self }

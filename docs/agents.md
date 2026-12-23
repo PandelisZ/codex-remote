@@ -35,12 +35,16 @@ directive. A machine behind an Include is invisible to Codex, so the block is wr
 inline, inside markers, at the top of the file (above any `Host *`, because OpenSSH takes
 the first value it sees).
 
-Codex Remote also writes the machine into the app's own
-`codex-managed-remote-connections`, which additionally pre-seeds the project folder — but
-only when the Codex app is **not running**. The app keeps that state in memory and writes
-the whole file back on its own schedule, so an edit made underneath it is silently
-overwritten. Nothing is lost by skipping it: the machine is discovered from the SSH config
-on the next launch either way.
+**Open in Codex** lists the machine and its workspace in `~/.codex/codex-app/config.json` and
+opens `codex://codex-app/apply-config`. The app then adds the remote and the project while it is
+running, and asks you to approve the folder. It reads the same file at every launch. Entries
+Codex Remote did not write are kept. The route is not documented by OpenAI, so it could change.
+
+On older versions of the app, Codex Remote also writes the machine into the app's own
+`codex-managed-remote-connections`, but only when the Codex app is **not running**: the app
+keeps that state in memory and writes the whole file back, so an edit underneath it is lost.
+Newer versions keep that state in a SQLite file, which Codex Remote leaves alone. Removing a
+machine there does not take it out of Codex; remove it under Codex's Connections.
 
 **Control other devices — the dial-out path.** `codex remote-control start` on the machine
 makes it connect to OpenAI itself and register an `environmentId`, so it appears under

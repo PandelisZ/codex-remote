@@ -185,7 +185,7 @@ struct MachineRow: View {
                 else { state.openInClaude(machine) }
             }
                 .nativeGlassButtonStyle()
-                .help(machine.runs(.codex) ? "Open a Codex session on \(machine.name)"
+                .help(machine.runs(.codex) ? "Open \(machine.name) in Codex"
                                            : "Open \(machine.name) in Claude")
         }
 
@@ -280,6 +280,7 @@ struct MachineRow: View {
             Menu {
                 if machine.runs(.codex) {
                     Section("Codex") {
+                        Button("Open in Terminal") { state.openInTerminal(machine) }
                         Button("Copy `codex --remote` Command") { state.copyConnectCommand(machine) }
                         Button("Pair with Codex…") { openCodexPairing() }
                     }

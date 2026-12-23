@@ -283,9 +283,18 @@ final class AppState: ObservableObject {
 
     // MARK: - Opening a session
 
-    /// Opens the machine's launcher in Terminal, which is the whole point of the app: one
-    /// click and Codex is running against the remote agent.
+    /// Adds the machine to the Codex desktop app as a remote and shows it there. Without the
+    /// app, a terminal session is the next best thing.
     func openInCodex(_ machine: Machine) {
+        guard codexAppInstalled else { return openInTerminal(machine) }
+        Task {
+            do { try await manager.openCodexApp() }
+            catch { banner = Banner(kind: .error, message: error.localizedDescription) }
+        }
+    }
+
+    /// Opens the machine's launcher in Terminal: the Codex CLI, driving the remote agent.
+    func openInTerminal(_ machine: Machine) {
         guard FileManager.default.isExecutableFile(atPath: machine.launcherPath) else {
             banner = Banner(kind: .error, message: "\(machine.name) has no launcher yet. Repair it first.")
             return

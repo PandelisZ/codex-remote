@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Security
 
@@ -20,6 +21,9 @@ public final class ProvisionPipeline: @unchecked Sendable {
     private let onMachineUpdate: @Sendable (Machine) -> Void
     /// Every machine Codex Remote knows about, so the SSH config can be written as a whole.
     private let allMachinesForSSH: @Sendable () -> [Machine]
+    private var snapshotState = SetupSnapshotState.unavailable
+    /// Set once a script reports that it downloaded something.
+    private var installedAnything = false
 
     public init(provider: ComputeProvider,
                 credentials: CredentialStore,
@@ -45,6 +49,8 @@ public final class ProvisionPipeline: @unchecked Sendable {
             machine = try await waitForSSH(machine)
             machine = try await installBase(machine)
             machine = try await installAgents(machine)
+            // Before `syncCredentials`, so no login or token is ever in a snapshot.
+            try await saveSnapshot(of: machine)
             machine = try await syncCredentials(machine)
             machine = try await installService(machine)
             machine = try await startClaude(machine)
@@ -110,7 +116,10 @@ public final class ProvisionPipeline: @unchecked Sendable {
                                                     publicKey: keyPair.publicKey)
 
         try await checkSizeIsOfferedInRegion(machine.spec)
-        publish(machine, "Creating a \(machine.spec.size) in \(machine.spec.region)")
+        let snapshot = snapshotName(for: machine)
+        snapshotState = await provider.setupSnapshot(named: snapshot)
+        publish(machine, "Creating a \(machine.spec.size) in \(machine.spec.region)"
+                + (snapshotState == .ready ? " from your last setup" : ""))
         let request = InstanceRequest(
             name: machine.spec.name,
             region: machine.spec.region,
@@ -119,7 +128,8 @@ public final class ProvisionPipeline: @unchecked Sendable {
             sshKeyIdentifiers: keyID.isEmpty ? [] : [keyID],
             userData: BootstrapScript.cloudInit(),
             labels: ["managed-by": "codex-remote"],
-            workspaceKey: machine.id.uuidString.lowercased()
+            workspaceKey: machine.id.uuidString.lowercased(),
+            snapshot: snapshotState == .ready ? snapshot : nil
         )
         let instance = try await provider.createInstance(request)
         machine.instanceID = instance.id
@@ -209,7 +219,7 @@ public final class ProvisionPipeline: @unchecked Sendable {
     private func installBase(_ input: Machine) async throws -> Machine {
         var machine = input
         machine.stage = .installingBase
-        publish(machine, "Installing base packages (this is the slow part)")
+        publish(machine, "Checking base packages")
         let ssh = client(for: machine)
         let result = try await ssh.runScript(BootstrapScript.basePackages(plan(for: machine)),
                                              timeout: 1800, label: "base packages")
@@ -235,7 +245,7 @@ public final class ProvisionPipeline: @unchecked Sendable {
 
         if machine.runs(.codex) {
             machine.stage = .installingCodex
-            publish(machine, "Installing the Codex CLI")
+            publish(machine, "Setting up the Codex CLI")
             let result = try await ssh.runScript(BootstrapScript.installCodex(plan(for: machine)),
                                                  timeout: 1800, label: "Codex install")
             relay(machine, result)
@@ -247,7 +257,7 @@ public final class ProvisionPipeline: @unchecked Sendable {
 
         if machine.runs(.claudeCode) {
             machine.stage = .installingClaude
-            publish(machine, "Installing Claude Code")
+            publish(machine, "Setting up Claude Code")
             let result = try await ssh.runScript(BootstrapScript.installClaudeCode(plan(for: machine)),
                                                  timeout: 1800, label: "Claude Code install")
             relay(machine, result)
@@ -258,8 +268,56 @@ public final class ProvisionPipeline: @unchecked Sendable {
         return machine
     }
 
-    private func value(named key: String, in output: String) -> String? {
-        output.split(separator: "\n")
+    // MARK: - Snapshot
+
+    /// Everything that decides what ends up on the disk before the snapshot is taken. A
+    /// machine asking for something different gets a different name, and so its own snapshot.
+    func snapshotName(for machine: Machine) -> String {
+        let plan = plan(for: machine)
+        let recipe = [
+            "1",    // Raise when the setup scripts change what they leave behind.
+            machine.spec.image, plan.workspacePath, plan.codexVersion ?? "",
+            machine.spec.agents.map(\.rawValue).sorted().joined(separator: ","),
+            BootstrapScript.validPackages(plan).sorted().joined(separator: ","),
+        ].joined(separator: "\n")
+        let digest = SHA256.hash(data: Data(recipe.utf8)).prefix(6)
+        return "codex-remote-" + digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Accounts whose plan has already turned a snapshot down, so later machines do not wait
+    /// for extra packages to go into one that will never be saved.
+    private static let refusedLock = Lock()
+    nonisolated(unsafe) private static var refusedAccounts: Set<UUID> = []
+
+    /// Keeps the finished install for the next machine, if there is anything worth keeping.
+    /// Only ever a shortcut, so apart from cancellation nothing here fails the setup.
+    private func saveSnapshot(of machine: Machine) async throws {
+        guard snapshotState == .missing, let instanceID = machine.instanceID,
+              !Self.refusedLock.withLock({ Self.refusedAccounts.contains(machine.spec.accountID) }) else { return }
+        do {
+            if let script = BootstrapScript.extraPackagesForSnapshot(plan(for: machine)) {
+                publish(machine, "Installing your extra packages")
+                relay(machine, try await client(for: machine).runScript(script, timeout: 1800,
+                                                                       label: "extra packages"))
+            }
+            guard installedAnything else { return }
+            publish(machine, "Saving a snapshot so your next machine is faster")
+            try await provider.saveSetupSnapshot(named: snapshotName(for: machine), instanceID: instanceID)
+            publish(machine, "Snapshot saved")
+        } catch {
+            try Task.checkCancellation()
+            if case HTTPError.status(let status, _, _) = error, status == 402 || status == 403 {
+                _ = Self.refusedLock.withLock { Self.refusedAccounts.insert(machine.spec.accountID) }
+            }
+            publish(machine, "No snapshot was saved, so the next machine is set up from scratch: "
+                    + error.localizedDescription)
+        }
+    }
+
+    func value(named key: String, in output: String) -> String? {
+        // Not `separator: "\n"`: apt ends its lines with "\r\n", which Swift counts as one
+        // character that is not "\n", so whatever followed apt's output went unseen.
+        output.split(whereSeparator: \.isNewline)
             .first { $0.hasPrefix("\(key)=") }
             .map { String($0.dropFirst(key.count + 1)).trimmingCharacters(in: .whitespaces) }
     }
@@ -472,10 +530,9 @@ public final class ProvisionPipeline: @unchecked Sendable {
                     publish(machine, "Added to the Codex app's Connections.")
                 }
             } catch CodexAppRegistrar.Failure.codexAppRunning {
-                // Not a failure. The host block is in ~/.ssh/config, which is how Codex
-                // finds remote hosts, so it shows up on the app's next launch — only the
-                // pre-seeded project folder is missed.
-                publish(machine, "Restart the Codex app and \(machine.sshHostAlias) will be there under Connections.")
+                // Not a failure: Open adds it to the running app, and so does its next launch.
+                // Doing it here would bring Codex to the front while the user is elsewhere.
+                publish(machine, "Choose Open in Codex to add \(machine.name) to the Codex app.")
             } catch {
                 // Never fail a provision over this: the machine still works from the CLI.
                 publish(machine, "Machine is up, but it could not be added to the Codex app: \(error.localizedDescription)")
@@ -508,7 +565,8 @@ public final class ProvisionPipeline: @unchecked Sendable {
             postSetupScript: machine.spec.postSetupScript,
             idleShutdownMinutes: machine.spec.idleShutdownMinutes,
             serviceUser: machine.sshUser,
-            hostname: machine.name
+            hostname: machine.name,
+            usePreinstalledAgents: provider.imageIncludesAgents
         )
     }
 
@@ -516,12 +574,14 @@ public final class ProvisionPipeline: @unchecked Sendable {
         SSHClient(host: machine.instance?.sshAddress ?? "",
                   user: machine.sshUser,
                   privateKeyPath: machine.privateKeyPath,
-                  port: machine.sshPort)
+                  port: machine.sshPort,
+                  reusesConnection: true)
     }
 
     /// Surfaces the `::codex-remote::` markers the bootstrap script emits as UI progress lines.
     private func relay(_ machine: Machine, _ result: CommandResult) {
-        for line in result.stdout.split(separator: "\n") where line.hasPrefix("::codex-remote:: ") {
+        if value(named: BootstrapScript.installedMarker, in: result.stdout) != nil { installedAnything = true }
+        for line in result.stdout.split(whereSeparator: \.isNewline) where line.hasPrefix("::codex-remote:: ") {
             publish(machine, String(line.dropFirst("::codex-remote:: ".count)))
         }
     }

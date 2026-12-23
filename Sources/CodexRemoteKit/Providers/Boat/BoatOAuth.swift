@@ -55,6 +55,10 @@ struct BoatOAuth: Sendable {
     static let scopes = ["account.read", "sandbox.create", "sandbox.read", "sandbox.stop",
                          "sandbox.resume", "sandbox.delete-own", "ssh"]
 
+    /// Asked for but not insisted on: without them every machine is set up from scratch.
+    /// Logins made before snapshots existed do not have them.
+    static let optionalScopes = ["snapshot.read", "snapshot.write"]
+
     private static let endpoint = URL(string: "https://boat.dev/api/boat/oauth2")!
     let session: URLSession
 
@@ -80,7 +84,7 @@ struct BoatOAuth: Sendable {
             URLQueryItem(name: "response_type", value: "code"),
             URLQueryItem(name: "client_id", value: clientID),
             URLQueryItem(name: "redirect_uri", value: redirect),
-            URLQueryItem(name: "scope", value: scopes.joined(separator: " ")),
+            URLQueryItem(name: "scope", value: (scopes + optionalScopes).joined(separator: " ")),
             URLQueryItem(name: "state", value: pkce.state),
             URLQueryItem(name: "code_challenge", value: pkce.challenge),
             URLQueryItem(name: "code_challenge_method", value: "S256"),

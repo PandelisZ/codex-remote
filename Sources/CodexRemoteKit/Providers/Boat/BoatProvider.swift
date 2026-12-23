@@ -73,13 +73,28 @@ public struct BoatProvider: ComputeProvider {
     public func ensureSSHKey(name: String, publicKey: String) async throws -> String { "" }
 
     public func createInstance(_ request: InstanceRequest) async throws -> Instance {
+        if let snapshot = request.snapshot {
+            do {
+                return try await create(request, from: snapshot)
+            } catch HTTPError.status(let status, _, let detail) where (400..<500).contains(status) {
+                // Deleted since we looked, or too big for this size. The stock image still works.
+                Log.shared.warn("boat", "Could not start from snapshot \(snapshot) (\(detail)); using the stock image.")
+            }
+        }
+        return try await create(request, from: nil)
+    }
+
+    private func create(_ request: InstanceRequest, from snapshot: String?) async throws -> Instance {
         let body = CreateBody(name: String(request.name.prefix(120)), type: request.size,
-                              labels: request.labels.merging([Self.machineLabel: request.workspaceKey]) { $1 })
+                              labels: request.labels.merging([Self.machineLabel: request.workspaceKey]) { $1 },
+                              from: snapshot)
+        // Distinct per body: boat refuses a key it has already seen with a different request.
+        let key = snapshot == nil ? request.workspaceKey : "\(request.workspaceKey)-snapshot"
         do {
             // The key makes a lost response safe to retry without paying for a second sandbox.
             let created = try await retrying("idempotency_in_progress") {
                 try await json(SandboxEnvelope.self, "POST", "sandboxes", body: body,
-                               headers: ["Idempotency-Key": request.workspaceKey])
+                               headers: ["Idempotency-Key": key])
             }
             return normalize(created.sandbox)
         } catch HTTPError.status(_, _, let detail) where detail.contains("trial_auto_stop_required") {
@@ -146,6 +161,45 @@ public struct BoatProvider: ComputeProvider {
         return try await retrying("sandbox_restoring", "sandbox_securing", "sandbox_starting") {
             try await json(SSHKeyEnvelope.self, "POST", "sandboxes/\(instanceID)/sshkey",
                            body: ["key": key]).hostKey
+        }
+    }
+
+    // MARK: - Snapshots
+
+    public var imageIncludesAgents: Bool { true }
+
+    /// Old enough that the next machine is better set up afresh and saved again.
+    private static let snapshotLifetime: TimeInterval = 30 * 24 * 3600
+
+    public func setupSnapshot(named name: String) async -> SetupSnapshotState {
+        do {
+            let saved = try await json(SnapshotEnvelope.self, "GET", "saved-snapshots/\(name)").snapshot
+            let age = saved.createdAt.flatMap(Self.parseDate).map { Date().timeIntervalSince($0) } ?? 0
+            switch saved.status {
+            case "ready": return age < Self.snapshotLifetime ? .ready : .missing
+            // Another machine is being saved under this name right now.
+            case "saving": return .unavailable
+            default: return .missing
+            }
+        } catch HTTPError.status(404, _, _) {
+            return .missing
+        } catch {
+            Log.shared.info("boat", "Snapshots are not available: \(error.localizedDescription) "
+                            + "If this login is older than snapshots, sign in to boat again to allow them.")
+            return .unavailable
+        }
+    }
+
+    public func saveSetupSnapshot(named name: String, instanceID: String) async throws {
+        var saved = try await json(SnapshotEnvelope.self, "POST", "saved-snapshots",
+                                   body: ["sandboxId": instanceID, "name": name]).snapshot
+        for _ in 0..<60 where saved.status == "saving" {
+            try await Task.sleep(nanoseconds: retryDelay)
+            saved = try await json(SnapshotEnvelope.self, "GET", "saved-snapshots/\(name)").snapshot
+        }
+        guard saved.status == "ready" else {
+            throw ProviderError.creationFailed("the snapshot is \(saved.status)"
+                                               + (saved.error.map { ": \($0)" } ?? ""))
         }
     }
 
@@ -261,6 +315,14 @@ private struct SandboxList: Decodable {
     let pageInfo: PageInfo?
     struct PageInfo: Decodable { let nextCursor: String?; let hasMore: Bool? }
 }
+private struct SnapshotEnvelope: Decodable {
+    let snapshot: Snapshot
+    struct Snapshot: Decodable {
+        let status: String
+        let createdAt: String?
+        let error: String?
+    }
+}
 private struct SSHKeyEnvelope: Decodable { let hostKey: String? }
 
 private struct MeEnvelope: Decodable {
@@ -280,14 +342,16 @@ private struct CreateBody: Encodable {
     let name: String
     let type: String
     let labels: [String: String]
+    let from: String?
 
-    enum CodingKeys: String, CodingKey { case name, type, labels, ttlSeconds, noEnv, requireDiskRetention }
+    enum CodingKeys: String, CodingKey { case name, type, labels, from, ttlSeconds, noEnv, requireDiskRetention }
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(name, forKey: .name)
         try container.encode(type, forKey: .type)
         try container.encode(labels, forKey: .labels)
+        try container.encodeIfPresent(from, forKey: .from)
         // An explicit null: leaving it out means "stop after an hour", mid-task or not.
         try container.encodeNil(forKey: .ttlSeconds)
         // The agents here run unattended, so keep the account's own secrets off the machine.

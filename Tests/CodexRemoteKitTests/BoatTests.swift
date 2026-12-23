@@ -172,6 +172,115 @@ final class BoatTests: XCTestCase {
         XCTAssertEqual(body["requireDiskRetention"] as? Bool, true)
     }
 
+    // MARK: - Snapshots
+
+    private func snapshotRequest() -> InstanceRequest {
+        InstanceRequest(name: "dev", region: "europe", size: "small", image: "ubuntu-24.04",
+                        sshKeyIdentifiers: [], workspaceKey: "machine-uuid", snapshot: "codex-remote-abc")
+    }
+
+    func testAMachineStartsFromTheSnapshotWithoutTheAccountsSecrets() async throws {
+        let session = StubProtocol.session { _ in (202, Self.sandbox("provisioning")) }
+        _ = try await provider(try store(), session).createInstance(snapshotRequest())
+        XCTAssertEqual(StubProtocol.calls.count, 1)
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(
+            with: Data(StubProtocol.calls[0].body.utf8)) as? [String: Any])
+        XCTAssertEqual(body["from"] as? String, "codex-remote-abc")
+        XCTAssertEqual(body["noEnv"] as? Bool, true)
+        XCTAssertTrue(body["ttlSeconds"] is NSNull)
+    }
+
+    /// A shortcut must never be the reason a machine cannot be made.
+    func testARefusedSnapshotFallsBackToTheStockImage() async throws {
+        let session = StubProtocol.session { call in
+            call.body.contains("\"from\"") ? (404, Self.failure("snapshot_not_found"))
+                : (202, Self.sandbox("provisioning"))
+        }
+        let created = try await provider(try store(), session).createInstance(snapshotRequest())
+        XCTAssertEqual(created.id, "bx_23456789")
+        XCTAssertEqual(StubProtocol.calls.count, 2)
+        XCTAssertEqual(Set(StubProtocol.calls.map { $0.headers["Idempotency-Key"] }).count, 2,
+                       "boat refuses one key with two different bodies")
+    }
+
+    func testSnapshotStates() async throws {
+        func state(_ status: Int, _ body: String) async throws -> SetupSnapshotState {
+            let session = StubProtocol.session { _ in (status, body) }
+            return await provider(try store(), session).setupSnapshot(named: "n")
+        }
+        func saved(_ status: String, _ date: Date) -> String {
+            #"{"snapshot":{"name":"n","status":"\#(status)","createdAt":"\#(date.ISO8601Format())"}}"#
+        }
+        let fresh = try await state(200, saved("ready", Date()))
+        let old = try await state(200, saved("ready", Date().addingTimeInterval(-40 * 86400)))
+        let saving = try await state(200, saved("saving", Date()))
+        let absent = try await state(404, Self.failure("not_found"))
+        let forbidden = try await state(403, Self.failure("insufficient_scope"))
+        XCTAssertEqual([fresh, old, saving, absent, forbidden],
+                       [.ready, .missing, .unavailable, .missing, .unavailable])
+    }
+
+    /// Credentials are copied right after this returns, so it has to wait for the copy.
+    func testSavingWaitsUntilTheCopyIsComplete() async throws {
+        let session = StubProtocol.session { _ in
+            (200, #"{"snapshot":{"status":"\#(StubProtocol.calls.count < 4 ? "saving" : "ready")"}}"#)
+        }
+        try await provider(try store(), session).saveSetupSnapshot(named: "n", instanceID: "bx_1")
+        XCTAssertEqual(StubProtocol.calls.map(\.method), ["POST", "GET", "GET", "GET"])
+    }
+
+    func testAFailedSaveIsAnError() async throws {
+        let session = StubProtocol.session { _ in (200, #"{"snapshot":{"status":"failed","error":"disk"}}"#) }
+        do {
+            try await provider(try store(), session).saveSetupSnapshot(named: "n", instanceID: "bx_1")
+            XCTFail("expected an error")
+        } catch { XCTAssertTrue(error.localizedDescription.contains("disk")) }
+    }
+
+    /// Logins from before snapshots do not have the permission, and must keep working.
+    func testSnapshotPermissionsAreAskedForButNotRequired() async throws {
+        let url = BoatOAuth.authorizeURL(redirect: "http://localhost:1/callback", pkce: PKCE())
+        XCTAssertTrue(url.absoluteString.contains("snapshot.write"))
+        let session = StubProtocol.session { _ in (200, Self.freshTokens) }
+        _ = try await BoatOAuth(session: session).refresh(
+            BoatTokens(accessToken: "a", refreshToken: "r", expiresAt: Date()))
+    }
+
+    func testTheSnapshotNameFollowsWhatIsInstalled() throws {
+        let session = StubProtocol.session { _ in (500, "") }
+        let pipeline = ProvisionPipeline(provider: provider(try store(), session),
+                                         credentials: InMemoryCredentialStore([:]), settings: AppSettings(),
+                                         onProgress: { _ in }, onMachineUpdate: { _ in })
+        func name(_ label: String, size: String = "small", packages: [String]) -> String {
+            pipeline.snapshotName(for: Machine(
+                spec: MachineSpec(name: label, accountID: UUID(), providerKind: .boat, region: "europe",
+                                  size: size, image: "ubuntu-24.04", extraPackages: packages),
+                localPort: 1, sshHostAlias: label, privateKeyPath: "/k"))
+        }
+        let first = name("a", packages: ["golang", "ffmpeg"])
+        XCTAssertEqual(first, name("b", size: "large", packages: ["ffmpeg", "golang"]))
+        XCTAssertNotEqual(first, name("a", packages: []))
+        XCTAssertNotNil(first.range(of: "^[a-z0-9][a-z0-9-]{0,62}$", options: .regularExpression))
+    }
+
+    /// Seen live: apt's last line ended in "\r\n", so the marker after it was missed and no
+    /// snapshot was ever saved.
+    func testAMarkerIsFoundAfterAptsLineEndings() throws {
+        let session = StubProtocol.session { _ in (500, "") }
+        let pipeline = ProvisionPipeline(provider: provider(try store(), session),
+                                         credentials: InMemoryCredentialStore([:]), settings: AppSettings(),
+                                         onProgress: { _ in }, onMachineUpdate: { _ in })
+        let output = "Processing triggers for libc-bin (2.39) ...\r\n\(BootstrapScript.installedMarker)=extra packages\n"
+        XCTAssertEqual(pipeline.value(named: BootstrapScript.installedMarker, in: output), "extra packages")
+    }
+
+    func testOnlySetupSharesItsConnection() {
+        XCTAssertFalse(SSHClient(host: "h", privateKeyPath: "/k").sshArguments([]).contains("ControlMaster=auto"))
+        let shared = SSHClient(host: "h", privateKeyPath: "/k", reusesConnection: true)
+        XCTAssertTrue(shared.sshArguments([]).contains("ControlMaster=auto"))
+        XCTAssertFalse(shared.baseOptions.contains("ControlMaster=auto"), "the tunnel uses these")
+    }
+
     func testTheTrialLimitIsExplained() async throws {
         let session = StubProtocol.session { _ in (403, Self.failure("trial_auto_stop_required")) }
         do {

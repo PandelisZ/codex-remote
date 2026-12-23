@@ -214,10 +214,13 @@ public struct InstanceRequest: Codable, Hashable, Sendable {
     /// OpenTofu backend names a machine's workspace after it, so the same machine always
     /// maps to the same state file across app launches.
     public let workspaceKey: String
+    /// A snapshot to start from instead of `image`, as found by `setupSnapshot(named:)`.
+    public let snapshot: String?
 
     public init(name: String, region: String, size: String, image: String,
                 sshKeyIdentifiers: [String], userData: String? = nil,
-                labels: [String: String] = [:], workspaceKey: String = UUID().uuidString) {
+                labels: [String: String] = [:], workspaceKey: String = UUID().uuidString,
+                snapshot: String? = nil) {
         self.name = name
         self.region = region
         self.size = size
@@ -226,6 +229,7 @@ public struct InstanceRequest: Codable, Hashable, Sendable {
         self.userData = userData
         self.labels = labels
         self.workspaceKey = workspaceKey
+        self.snapshot = snapshot
     }
 }
 

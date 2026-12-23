@@ -128,6 +128,9 @@ browser opens, you approve, and the login is kept in your keychain and renewed b
 - A paused machine costs nothing, but boat only promises to keep its disk for 14 days.
 - boat picks the location (Europe), and idle shutdown is not available there.
 - Your boat environment's secrets are not put on the machine.
+- boat's own Codex and Claude Code are used. If setup has to install anything else, the result is
+  saved as a boat snapshot named `codex-remote-…`, before any login is copied, and the next machine
+  with the same options starts from it. This needs a boat plan with saved snapshots.
 
 ## Design
 

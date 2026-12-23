@@ -491,7 +491,7 @@ struct GeneralSettings: View {
                             Text(state.codexAppMachines.isEmpty
                                  ? "No machines registered yet"
                                  : "In Codex: \(state.codexAppMachines.joined(separator: ", "))")
-                            Text("Codex re-reads this list when it launches, so a newly added machine appears after you quit and reopen it.")
+                            Text("Choose Open on a machine to add it straight away. Otherwise it appears the next time Codex starts.")
                                 .font(.caption).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }

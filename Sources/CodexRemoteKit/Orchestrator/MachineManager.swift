@@ -163,10 +163,9 @@ public final class MachineManager: @unchecked Sendable {
     /// True when the Codex app's file no longer lists every ready machine — which happens
     /// whenever the running app rewrites the file from its own in-memory copy.
     private func codexAppNeedsResync() -> Bool {
-        guard settings.registerWithCodexApp, CodexAppRegistrar.isCodexAppInstalled,
-              CodexAppRegistrar.stateFileExists else { return false }
-        let expected = Set(machines.filter { $0.stage == .ready }.map(\.name))
-        return expected != Set(CodexAppRegistrar.registeredMachineNames())
+        guard settings.registerWithCodexApp, CodexAppRegistrar.isCodexAppInstalled else { return false }
+        let expected = Set(machines.filter { $0.stage == .ready && $0.runs(.codex) }.map(\.sshHostAlias))
+        return expected != Set(CodexAppRegistrar.registeredAliases())
     }
 
     /// Re-applies Codex Remote's entries if the Codex app dropped them. Cheap — it only writes
@@ -751,6 +750,12 @@ public final class MachineManager: @unchecked Sendable {
         return try CodexAppRegistrar.sync(machines: machines)
     }
 
+    /// Adds the machines to the Codex app and shows it, without restarting it.
+    public func openCodexApp() async throws {
+        // The app looks the alias up in ~/.ssh/config, so that has to be current first.
+        _ = try SSHConfigManager.sync(machines: machines)
+        try await CodexAppRegistrar.open(machines: machines)
+    }
 
     /// Quits the Codex app, writes the remote list, and brings it back — the only way an
     /// edit survives while the app is open, since it rewrites the whole file from memory.
