@@ -1,8 +1,8 @@
 {
-  "version": "0.6.1",
-  "url": "https://github.com/PandelisZ/codex-remote/releases/download/v0.6.1/CodexRemote-0.6.1.zip",
-  "sha256": "88eaad0d157c3b19189d58ab103bd08c437494b4560878f652a2cfc70ac092f7",
-  "notes": "On 0.6.0 or earlier, Update cannot finish by itself: click Update, then quit Codex Remote straight away. It reopens as 0.6.1. After this, updates are automatic.\n\nNew\n- Automatic updates. New versions download in the background and go in the next time the app opens, or when you choose Restart to Update. It never restarts by itself, and you can turn it off in Settings.\n- Copies installed with Homebrew update themselves too.\n\nFixed\n- The Update button downloaded the new version but never installed it.\n\nSecurity\n- An update is only installed if it is signed by Codex Remote's developer.\n\nWith Homebrew: brew upgrade --cask pandelisz/tap/codex-remote\n\nFull changelog: https://codexremote.io/changelog/",
-  "publishedAt": "2026-12-22T18:38:32Z",
+  "version": "0.7.0",
+  "url": "https://github.com/PandelisZ/codex-remote/releases/download/v0.7.0/CodexRemote-0.7.0.zip",
+  "sha256": "69216377a85855bfaed361332a1b9d963fd59b9183a9af6660b4886b2a1fff64",
+  "notes": "New\n- Open in Codex opens the Codex app and adds the machine as a remote, without restarting Codex. The terminal is now Open in Terminal, in the machine's More menu.\n- Your second boat machine starts where the first left off. When setup has to install something, Codex Remote saves a boat snapshot before any login is copied, and starts the next machine from it. Sign in to boat again to allow it.\n\nImproved\n- Faster setup on boat: the Codex, Claude Code and base packages it already provides are used instead of being installed again.\n- Setup keeps one connection to the machine open.\n\nFixed\n- Extra packages and setup scripts run again. They have not run since 0.5.1. Run Setup Again on a machine to apply them.\n- Codex could not write to the workspace on machines whose login is not root, such as boat and AWS.\n- Setting up Claude on boat no longer breaks the claude command for the machine's own user.\n\nWith Homebrew: brew upgrade --cask pandelisz/tap/codex-remote\n\nFull changelog: https://codexremote.io/changelog/",
+  "publishedAt": "2026-12-23T02:17:30Z",
   "minimumSystemVersion": "15.0"
 }

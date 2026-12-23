@@ -4,8 +4,21 @@
   <id>https://codexremote.io/changelog/</id>
   <link href="https://codexremote.io/changelog/"/>
   <link rel="self" href="https://codexremote.io/changelog/feed.xml"/>
-  <updated>2026-12-22T12:00:00Z</updated>
+  <updated>2026-12-23T12:00:00Z</updated>
   <author><name>Codex Remote</name></author>
+  <entry>
+    <title>Codex Remote 0.7.0</title>
+    <id>https://codexremote.io/changelog/#v0.7.0</id>
+    <link href="https://codexremote.io/changelog/#v0.7.0"/>
+    <updated>2026-12-23T12:00:00Z</updated>
+    <content type="html">&lt;p&gt;&lt;strong&gt;Open in Codex, and much faster boat machines.&lt;/strong&gt;&lt;/p&gt;
+&lt;h3 id=&quot;new&quot;&gt;New&lt;/h3&gt;
+&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Open in Codex opens the Codex app.&lt;/strong&gt; It adds the machine as a remote, with its workspace as a project, without restarting Codex. It used to open a terminal, which is now &lt;strong&gt;Open in Terminal&lt;/strong&gt; in the machine&#x27;s More menu.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Your second boat machine starts where the first left off.&lt;/strong&gt; When setup has to install something, such as your extra packages, Codex Remote saves a boat snapshot before any login is copied to the machine, and starts the next one from it. This needs a boat plan with saved snapshots; sign in to boat again to allow it.&lt;/li&gt;&lt;/ul&gt;
+&lt;h3 id=&quot;improved&quot;&gt;Improved&lt;/h3&gt;
+&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Faster setup on boat.&lt;/strong&gt; The Codex, Claude Code and base packages that boat already provides are used instead of being installed again.&lt;/li&gt;&lt;li&gt;Setup keeps one connection to the machine open instead of making a new one for every step.&lt;/li&gt;&lt;/ul&gt;
+&lt;h3 id=&quot;fixed&quot;&gt;Fixed&lt;/h3&gt;
+&lt;ul&gt;&lt;li&gt;&lt;strong&gt;Extra packages and setup scripts run again.&lt;/strong&gt; They have not run since 0.5.1. Run Setup Again on a machine to apply them.&lt;/li&gt;&lt;li&gt;Codex could not write to the workspace on machines whose login is not root, such as boat and AWS.&lt;/li&gt;&lt;li&gt;Setting up Claude on boat no longer breaks the &lt;code&gt;claude&lt;/code&gt; command for the machine&#x27;s own user.&lt;/li&gt;&lt;/ul&gt;</content>
+  </entry>
   <entry>
     <title>Codex Remote 0.6.1</title>
     <id>https://codexremote.io/changelog/#v0.6.1</id>

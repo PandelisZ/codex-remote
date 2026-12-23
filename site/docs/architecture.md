@@ -69,6 +69,11 @@ the new token has to be saved once it has been issued.
 boat can also resume a sandbox on a different host. `ComputeProvider.prepareSSH` runs each time
 a machine comes up, and pins the host key boat reports over its API.
 
+`ComputeProvider.setupSnapshot` and `saveSetupSnapshot` let a provider keep a finished install; only
+boat implements them. The snapshot is taken after the agents are installed and before
+`syncCredentials`, and only if a script reported installing something. Its name is a hash of what
+was asked for, so no local record is needed, and one older than 30 days is replaced.
+
 ## Why OpenTofu, and what it does not do
 
 Every machine except those on boat, which has no OpenTofu provider, is created and destroyed by OpenTofu, applying a per-cloud `TofuModule` in
@@ -142,6 +147,6 @@ The desktop app loads that JSON at launch, holds it in memory, and rewrites it w
 when it saves. An entry added while it is running is wiped at its next save, and it cancels
 scripted quits, so Codex Remote cannot restart it for you.
 
-What Codex Remote does instead: writes the file, says plainly that Codex needs a restart, and
-re-applies its entries (at most every five minutes, so it is not a write fight) so they are
+What Codex Remote does instead: **Open in Codex** goes through the app's own config file and deep
+link, which work while it runs (see [agents.md](agents.md)). For the state file, it re-applies its entries (at most every five minutes, so it is not a write fight) so they are
 there whenever the app does next launch.
